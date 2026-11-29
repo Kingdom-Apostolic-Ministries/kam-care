@@ -81,18 +81,36 @@ export function splitName(full: string): { title: string | null; first: string; 
 
 const key = (h: string) => h.toLowerCase().replace(/[\s_]+/g, '')
 
-/** Finds the header row (the first row with a Name or First name column) and maps each data row. */
-export function rowsFromTable(table: (string | number | null | undefined)[][]): { rows: ImportRow[]; error?: string } {
+type Table = (string | number | null | undefined)[][]
+
+/** Finds the header row (the first row with a Name or First name column) and how to read each field. */
+function readHeader(table: Table) {
   const cells = table.map((r) => r.map((c) => (c === null || c === undefined ? '' : String(c).trim())))
   const headerAt = cells.findIndex((r) => r.some((c) => ['name', 'fullname', 'firstname'].includes(key(c))))
-  if (headerAt < 0) return { rows: [], error: 'Couldn’t find a header row with a “Name” column. Use the template’s column names.' }
-
+  if (headerAt < 0) return null
   const cols = new Map<Field, number>()
   cells[headerAt].forEach((h, i) => {
     const f = HEADERS[key(h)]
     if (f && !cols.has(f)) cols.set(f, i)
   })
   const get = (r: string[], f: Field) => (cols.has(f) ? r[cols.get(f)!]?.trim() || null : null)
+  const name = (r: string[]) => {
+    let { title, first, last } = splitName(get(r, 'name') ?? '')
+    if (get(r, 'first')) first = get(r, 'first')!
+    if (get(r, 'last')) last = get(r, 'last')!
+    if (get(r, 'title')) title = TITLES[get(r, 'title')!.toLowerCase()] ?? get(r, 'title')
+    return { title, first, last }
+  }
+  return { cells, headerAt, get, name }
+}
+
+const NO_HEADER = 'Couldn’t find a header row with a “Name” column. Use the template’s column names.'
+
+/** Maps each data row of a sheet to a person to import, with what stops it or needs a look. */
+export function rowsFromTable(table: Table): { rows: ImportRow[]; error?: string } {
+  const h = readHeader(table)
+  if (!h) return { rows: [], error: NO_HEADER }
+  const { cells, headerAt, get } = h
 
   const rows: ImportRow[] = []
   cells.slice(headerAt + 1).forEach((r, i) => {
@@ -101,10 +119,7 @@ export function rowsFromTable(table: (string | number | null | undefined)[][]): 
     const problems: string[] = []
     const warnings: string[] = []
 
-    let { title, first, last } = splitName(get(r, 'name') ?? '')
-    if (get(r, 'first')) first = get(r, 'first')!
-    if (get(r, 'last')) last = get(r, 'last')!
-    if (get(r, 'title')) title = TITLES[get(r, 'title')!.toLowerCase()] ?? get(r, 'title')
+    const { title, first, last } = h.name(r)
     if (!first) problems.push('No name')
     else if (!last) problems.push('Needs a first and last name')
 
@@ -140,6 +155,48 @@ export function rowsFromTable(table: (string | number | null | undefined)[][]): 
     else seen.set(r.email, r.row)
   }
   return { rows }
+}
+
+// ─── Editing before import ──────────────────────────────────────────────────
+// The preview edits a standard version of the sheet: one column per field, names already split,
+// everything else exactly as typed (so a bad email stays visible to fix rather than vanishing).
+// Rows keep their spreadsheet positions, so row numbers still match the original file.
+
+export const EDIT_FIELDS = ['title', 'first', 'last', 'role', 'campus', 'email', 'phone', 'groups', 'verification', 'notes'] as const
+export type EditField = (typeof EDIT_FIELDS)[number]
+const EDIT_HEADER: Record<EditField, string> = {
+  title: 'Title', first: 'First name', last: 'Last name', role: 'Role', campus: 'Campus', email: 'Email',
+  phone: 'Phone', groups: 'Groups', verification: 'Verification', notes: 'Notes',
+}
+export const editHeaderRow = () => EDIT_FIELDS.map((f) => EDIT_HEADER[f])
+
+/** Sheet → standard editable table, or null when there's no header row (the caller shows the error). */
+export function toEditable(table: Table): string[][] | null {
+  const h = readHeader(table)
+  if (!h) return null
+  return h.cells.map((r, i) => {
+    if (i < h.headerAt) return []
+    if (i === h.headerAt) return editHeaderRow()
+    if (!r.some(Boolean)) return []
+    const { title, first, last } = h.name(r)
+    const v: Record<EditField, string> = {
+      title: title ?? '', first, last, role: h.get(r, 'role') ?? '', campus: h.get(r, 'campus') ?? '',
+      email: h.get(r, 'email') ?? '', phone: h.get(r, 'phone') ?? '', groups: h.get(r, 'groups') ?? '',
+      verification: h.get(r, 'verification') ?? '', notes: h.get(r, 'notes') ?? '',
+    }
+    return EDIT_FIELDS.map((f) => v[f])
+  })
+}
+
+/** One row of an editable table as named values (row number is the spreadsheet row). */
+export function editValues(table: string[][], row: number): Record<EditField, string> {
+  const r = table[row - 1] ?? []
+  return Object.fromEntries(EDIT_FIELDS.map((f, i) => [f, r[i] ?? ''])) as Record<EditField, string>
+}
+
+/** Checks one edited row on its own, for live feedback while editing. */
+export function checkEdited(values: Record<EditField, string>): ImportRow | undefined {
+  return rowsFromTable([editHeaderRow(), EDIT_FIELDS.map((f) => values[f])]).rows[0]
 }
 
 /** CSV or tab-separated text (what Excel puts on the clipboard) → table. Handles quoted cells. */

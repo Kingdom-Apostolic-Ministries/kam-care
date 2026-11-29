@@ -2,7 +2,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Button, Card, Field, Pill, buttonClass, cx, inputClass } from '@/components/ui'
-import { parseDelimited, rowsFromTable, templateCsv } from '@/lib/people-import'
+import { campusIdFor, checkEdited, editValues, parseDelimited, rowsFromTable, templateCsv, toEditable, EDIT_FIELDS, type EditField } from '@/lib/people-import'
 import { importPeople, type ImportResult } from './actions'
 
 type Cell = string | number | null
@@ -26,6 +26,32 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
   const [overwrite, setOverwrite] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [pending, start] = useTransition()
+  const [editing, setEditing] = useState<number | null>(null)
+  const [edited, setEdited] = useState<Set<number>>(new Set())
+  const [removed, setRemoved] = useState(0)
+  const [onlyFlagged, setOnlyFlagged] = useState(false)
+
+  /** Loads a sheet as the standard editable table (or as-is, so a missing header shows its error). */
+  function load(raw: Cell[][]) {
+    setTable(toEditable(raw) ?? raw)
+    setEditing(null)
+    setEdited(new Set())
+    setRemoved(0)
+    setOnlyFlagged(false)
+  }
+
+  function saveRow(row: number, values: Record<EditField, string>) {
+    setTable((t) => t && t.map((r, i) => (i === row - 1 ? EDIT_FIELDS.map((f) => values[f].trim()) : r)))
+    setEdited((e) => new Set(e).add(row))
+    setEditing(null)
+  }
+
+  function removeRow(row: number) {
+    // A blank row is ignored by the import, and row numbers of the others stay the same.
+    setTable((t) => t && t.map((r, i) => (i === row - 1 ? [] : r)))
+    setRemoved((n) => n + 1)
+    setEditing(null)
+  }
 
   const parsed = useMemo(() => (table ? rowsFromTable(table) : null), [table])
   const ready = parsed?.rows.filter((r) => !r.problems.length) ?? []
@@ -42,11 +68,11 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
         const sheets = await readXlsxFile(file)
         // Use the first sheet that has a Name column.
         const pick = sheets.map((s) => s.data as Cell[][]).find((d) => !rowsFromTable(d).error) ?? sheets[0]?.data
-        setTable(((pick ?? []) as unknown[][]).map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : (c as Cell) ?? null))))
+        load(((pick ?? []) as unknown[][]).map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : (c as Cell) ?? null))))
       } else if (/\.xls$/i.test(file.name)) {
         setReadError('Old .xls files can’t be read. In Excel choose File → Save As → Excel Workbook (.xlsx), or paste the cells below.')
       } else {
-        setTable(parseDelimited(await file.text()))
+        load(parseDelimited(await file.text()))
       }
     } catch (e) {
       setReadError(e instanceof Error ? `Couldn’t read that file: ${e.message}` : 'Couldn’t read that file.')
@@ -57,7 +83,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
     setResult(null)
     setReadError(null)
     setFileName('Pasted cells')
-    setTable(parseDelimited(paste))
+    load(parseDelimited(paste))
   }
 
   function downloadTemplate() {
@@ -74,6 +100,9 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
 
   function reset() {
     setTable(null)
+    setEditing(null)
+    setEdited(new Set())
+    setRemoved(0)
     setResult(null)
     setPaste('')
     setFileName('')
@@ -166,11 +195,17 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
                 <h2 className="font-serif text-xl font-semibold">3. Check and import</h2>
                 <p className="text-sm text-ink-muted">
                   {ready.length} ready{flagged ? ` · ${flagged} worth a look` : ''}{parsed.rows.length - ready.length ? ` · ${parsed.rows.length - ready.length} will be skipped` : ''}
+                  {edited.size ? ` · ${edited.size} edited` : ''}{removed ? ` · ${removed} removed` : ''}
                 </p>
+                <p className="text-sm text-ink-muted">Fix anything here before importing: <b>Edit</b> a row, or <b>Remove</b> someone who shouldn’t be imported. Your file isn’t changed.</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} />
+                  Only rows to check
+                </label>
                 <Button variant="secondary" onClick={reset}>Start over</Button>
-                <Button onClick={submit} disabled={pending || !ready.length}>{pending ? 'Importing…' : `Import ${ready.length} ${ready.length === 1 ? 'person' : 'people'}`}</Button>
+                <Button onClick={submit} disabled={pending || !ready.length || editing !== null} title={editing !== null ? 'Save or cancel the row you’re editing first' : undefined}>{pending ? 'Importing…' : `Import ${ready.length} ${ready.length === 1 ? 'person' : 'people'}`}</Button>
               </div>
             </div>
             {result?.error && <p className="mx-5 mb-3 rounded-lg bg-urgent-bg px-3 py-2 text-sm text-urgent" role="alert">{result.error}</p>}
@@ -183,11 +218,19 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
                   <th className="px-3 py-2.5 font-semibold">Campus</th>
                   <th className="px-3 py-2.5 font-semibold">Email</th>
                   <th className="px-3 py-2.5 font-semibold">Phone</th>
-                  <th className="px-3 py-2.5 pr-5 font-semibold">Check</th>
+                  <th className="px-3 py-2.5 font-semibold">Check</th>
+                  <th className="px-3 py-2.5 pr-5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {parsed.rows.map((r) => (
+                {parsed.rows.filter((r) => !onlyFlagged || r.problems.length || r.warnings.length || r.row === editing).map((r) => r.row === editing ? (
+                  <tr key={r.row} className="bg-navy-50">
+                    <td className="px-5 py-3 align-top text-ink-muted">{r.row}</td>
+                    <td colSpan={7} className="px-3 py-3 pr-5">
+                      <RowEditor initial={editValues(table as string[][], r.row)} onSave={(v) => saveRow(r.row, v)} onCancel={() => setEditing(null)} onRemove={() => removeRow(r.row)} />
+                    </td>
+                  </tr>
+                ) : (
                   <tr key={r.row} className={cx(r.problems.length && 'bg-urgent-bg/40')}>
                     <td className="px-5 py-2 text-ink-muted">{r.row}</td>
                     <td className="px-3 py-2 font-medium">{[r.title, r.firstName, r.lastName].filter(Boolean).join(' ') || '—'}</td>
@@ -199,6 +242,11 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
                       {r.problems.map((p) => <Pill key={p} tone="bad" className="mr-1 mb-1">{p}</Pill>)}
                       {r.warnings.map((w) => <Pill key={w} tone="warn" className="mr-1 mb-1">{w}</Pill>)}
                       {!r.problems.length && !r.warnings.length && <Pill tone="ok">OK</Pill>}
+                      {edited.has(r.row) && <Pill tone="navy" className="mr-1 mb-1">Edited</Pill>}
+                    </td>
+                    <td className="px-3 py-2 pr-5 text-right whitespace-nowrap">
+                      <button type="button" onClick={() => setEditing(r.row)} disabled={editing !== null} className="font-semibold text-navy-700 hover:underline disabled:opacity-40">Edit</button>
+                      <button type="button" onClick={() => removeRow(r.row)} disabled={editing !== null} className="ml-3 text-ink-muted hover:text-urgent hover:underline disabled:opacity-40">Remove</button>
                     </td>
                   </tr>
                 ))}
@@ -208,6 +256,67 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
         </>
       )}
     </div>
+  )
+}
+
+const EDIT_LABELS: Record<EditField, string> = {
+  title: 'Title', first: 'First name', last: 'Last name', role: 'Role', campus: 'Campus', email: 'Email',
+  phone: 'Phone', groups: 'Groups (separate with ;)', verification: 'Verification', notes: 'Notes',
+}
+
+/** Edits one row in place. Checks it as you type with the same rules the import uses. */
+function RowEditor({ initial, onSave, onCancel, onRemove }: {
+  initial: Record<EditField, string>
+  onSave: (v: Record<EditField, string>) => void
+  onCancel: () => void
+  onRemove: () => void
+}) {
+  const [v, setV] = useState(initial)
+  const check = checkEdited(v)
+  const set = (f: EditField) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [f]: e.target.value }))
+  // An unrecognised campus from the file stays selectable until it's changed.
+  const campusKnown = !v.campus || !!campusIdFor(v.campus)
+  const campusValue = campusKnown ? (v.campus ? CAMPUS[campusIdFor(v.campus)!] : '') : v.campus
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSave(v) }} onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {(['title', 'first', 'last', 'role'] as const).map((f) => (
+          <Field key={f} label={EDIT_LABELS[f]}>
+            <input value={v[f]} onChange={set(f)} className={inputClass} autoFocus={f === 'first'} maxLength={120} />
+          </Field>
+        ))}
+        <Field label="Campus">
+          <select value={campusValue} onChange={set('campus')} className={inputClass}>
+            <option value="">No campus</option>
+            {!campusKnown && <option value={v.campus}>{v.campus} (not a KAM campus)</option>}
+            {Object.values(CAMPUS).map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </Field>
+        <Field label="Email">
+          <input type="email" value={v.email} onChange={set('email')} className={inputClass} maxLength={200} />
+        </Field>
+        <Field label="Phone">
+          <input type="tel" value={v.phone} onChange={set('phone')} className={inputClass} maxLength={40} />
+        </Field>
+        <Field label={EDIT_LABELS.groups}>
+          <input value={v.groups} onChange={set('groups')} className={inputClass} maxLength={300} />
+        </Field>
+        <Field label="Verification" hint="Clear it once you’ve checked, so it stops being flagged.">
+          <input value={v.verification} onChange={set('verification')} className={inputClass} maxLength={200} />
+        </Field>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button type="submit" size="sm">Save row</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
+        <button type="button" onClick={onRemove} className="ml-auto text-sm text-ink-muted hover:text-urgent hover:underline">Remove from import</button>
+      </div>
+      <div className="mt-2" aria-live="polite">
+        {check?.problems.map((p) => <Pill key={p} tone="bad" className="mr-1 mb-1">{p}</Pill>)}
+        {check?.warnings.map((w) => <Pill key={w} tone="warn" className="mr-1 mb-1">{w}</Pill>)}
+        {check && !check.problems.length && !check.warnings.length && <Pill tone="ok">Looks good</Pill>}
+      </div>
+    </form>
   )
 }
 
