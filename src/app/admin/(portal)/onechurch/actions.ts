@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { assertStaff } from '@/lib/auth'
 import { env } from '@/lib/env'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { personSearchFilters } from '@/lib/person-search'
 import { isOneChurchConfigured, OneChurchError, ocRequest } from '@/lib/onechurch/client'
 import type { Paged } from '@/lib/onechurch/types'
 import { registerWebhooks } from '@/lib/onechurch/sync'
@@ -90,14 +91,14 @@ export type PersonHit = { id: string; name: string; detail: string }
 export async function searchPeople(_prev: { results: PersonHit[]; q: string }, formData: FormData) {
   await assertStaff({ admin: true })
   const q = z.string().trim().max(80).parse(formData.get('q') ?? '')
-  if (q.length < 2) return { results: [], q }
-  const like = `%${q.replace(/[%_,()]/g, '')}%`
-  const { data } = await createAdminClient()
+  const filters = q.length < 2 ? null : personSearchFilters(q)
+  if (!filters) return { results: [], q }
+  let query = createAdminClient()
     .from('people')
     .select('id, display_name, email, phone, campus_id')
     .eq('archived', false)
-    .or(`first_name.ilike.${like},last_name.ilike.${like},email.ilike.${like},phone.ilike.${like}`)
-    .limit(8)
+  for (const f of filters) query = query.or(f)
+  const { data } = await query.order('last_name').order('first_name').limit(8)
   return {
     q,
     results: (data ?? []).map((p) => ({ id: p.id, name: p.display_name ?? '', detail: [p.email, p.phone, p.campus_id].filter(Boolean).join(' · ') })),

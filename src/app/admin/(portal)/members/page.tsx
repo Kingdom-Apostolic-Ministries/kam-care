@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
+import { personSearchFilters } from '@/lib/person-search'
 import { fmtShort } from '@/lib/dates'
 import { Card, Empty, PageTitle, Pill, SensitivePill, UrgencyPill, buttonClass, cx, inputClass } from '@/components/ui'
 import type { Urgency } from '@/lib/types'
@@ -27,8 +28,8 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
   if (campus) query = query.eq('campus_id', campus)
   if (q) {
-    const safe = q.replace(/[%,()]/g, ' ')
-    query = query.or(`first_name.ilike.%${safe}%,last_name.ilike.%${safe}%,email.ilike.%${safe}%,phone.ilike.%${safe.replace(/\D/g, '') || safe}%`)
+    const filters = personSearchFilters(q)
+    if (filters) for (const f of filters) query = query.or(f)
   }
 
   const [{ data: people, count }, { data: campuses }] = await Promise.all([query, sb.from('campuses').select('id, name').order('sort')])

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { assertStaff } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { personSearchFilters } from '@/lib/person-search'
 import { fillTemplate, sendEmailBatch, sendSms, type DeliveryStatus } from '@/lib/messaging'
 import { env } from '@/lib/env'
 import { BUILT_IN_AUDIENCES as BUILT_IN } from '@/lib/audiences'
@@ -32,14 +33,11 @@ async function builtInIds(db: Db, key: keyof typeof BUILT_IN): Promise<string[]>
 
 export async function searchPeople(q: string): Promise<PersonHit[]> {
   await assertStaff()
-  const safe = q.trim().replace(/[%,()\\]/g, ' ').slice(0, 60)
-  if (safe.length < 2) return []
-  const db = createAdminClient()
-  const words = safe.split(/\s+/).filter(Boolean)
-  let query = db.from('people').select('id, display_name, email, phone').eq('archived', false).eq('deceased', false).order('last_name').limit(12)
-  if (words.length > 1) query = query.ilike('first_name', `${words[0]}%`).ilike('last_name', `${words.at(-1)}%`)
-  else query = query.or(`first_name.ilike.${safe}%,last_name.ilike.${safe}%,email.ilike.%${safe}%`)
-  const { data } = await query
+  const filters = q.trim().length < 2 ? null : personSearchFilters(q)
+  if (!filters) return []
+  let query = createAdminClient().from('people').select('id, display_name, email, phone').eq('archived', false).eq('deceased', false)
+  for (const f of filters) query = query.or(f)
+  const { data } = await query.order('last_name').order('first_name').limit(12)
   return (data ?? []).map((p) => ({ id: p.id, name: p.display_name ?? '', detail: p.email ?? p.phone ?? 'No contact on file' }))
 }
 
