@@ -23,6 +23,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
   const [access, setAccess] = useState<(typeof ACCESS)[number]['value']>('member')
   const [groupName, setGroupName] = useState('')
   const [addToCareTeams, setAddToCareTeams] = useState(true)
+  const [overwrite, setOverwrite] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [pending, start] = useTransition()
 
@@ -68,7 +69,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
 
   function submit() {
     if (!table) return
-    start(async () => setResult(await importPeople({ table, access, groupName: groupName || undefined, addToCareTeams, fileName })))
+    start(async () => setResult(await importPeople({ table, access, groupName: groupName || undefined, addToCareTeams, overwrite, fileName })))
   }
 
   function reset() {
@@ -80,6 +81,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
     // Each sheet chooses its own access, so a members sheet never inherits "Care leader".
     setAccess('member')
     setAddToCareTeams(true)
+    setOverwrite(false)
   }
 
   if (result?.ok) {
@@ -87,7 +89,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
       <Card className="p-5">
         <h2 className="font-serif text-xl font-semibold">Import finished</h2>
         <p className="mt-1 text-sm text-ink-muted">
-          {result.created} added · {result.updated} already in KAM Care (blanks filled in) · {result.skipped} skipped. Nobody was emailed.
+          {result.created} added · {result.updated} already in KAM Care ({overwrite ? 'updated from the sheet' : 'blanks filled in'}) · {result.skipped} skipped. Nobody was emailed.
         </p>
         <ResultTable results={result.results ?? []} />
         <div className="mt-4 flex flex-wrap gap-2">
@@ -145,9 +147,16 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
                   <span>Also list each person on <b>Care teams</b> so care tasks can be assigned to them (Role column becomes their role line).</span>
                 </label>
               )}
+              <label className="flex items-start gap-2 text-sm md:col-span-2">
+                <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="mt-0.5" />
+                <span>
+                  <b>Overwrite existing details with the sheet’s</b> (phone, campus, title) for people already in KAM Care. Blank cells never erase anything.
+                  For people linked to OneChurch, the nightly sync puts OneChurch’s details back, so correct those in OneChurch too.
+                </span>
+              </label>
             </div>
             <p className="mt-4 rounded-lg bg-navy-50 px-3 py-2 text-sm text-navy-900">
-              Silent import: no invite, email or text is sent. People already in KAM Care (same email) keep their OneChurch details; only blanks are filled. When someone signs in later with this email or phone, they land in the right place with this access.
+              Silent import: no invite, email or text is sent. People already in KAM Care (same email) {overwrite ? 'get the sheet’s phone, campus and title where the sheet has one' : 'keep their current details; only blanks are filled'}. When someone signs in later with this email or phone, they land in the right place with this access.
             </p>
           </Card>
 

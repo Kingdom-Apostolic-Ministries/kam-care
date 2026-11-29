@@ -21,6 +21,7 @@ const Input = z.object({
   access: z.enum(['member', 'care_leader', 'staff', 'pastor']),
   groupName: z.string().trim().max(80).optional(),
   addToCareTeams: z.boolean(),
+  overwrite: z.boolean().default(false),
 })
 
 type Db = ReturnType<typeof createAdminClient>
@@ -52,7 +53,7 @@ export async function importPeople(input: z.input<typeof Input>): Promise<Import
   }
   const parsed = Input.safeParse(input)
   if (!parsed.success) return { error: 'That file couldn’t be read. Check it has a header row and at most 5,000 rows.' }
-  const { table, access, groupName, addToCareTeams, fileName } = parsed.data
+  const { table, access, groupName, addToCareTeams, fileName, overwrite } = parsed.data
   if ((access === 'pastor' || access === 'staff') && v.role !== 'pastor') return { error: 'Only pastors can grant staff or pastor access.' }
 
   const { rows, error } = rowsFromTable(table)
@@ -77,8 +78,8 @@ export async function importPeople(input: z.input<typeof Input>): Promise<Import
     }
     try {
       // Match: email first; phone only when the row has no email (families often share a phone).
-      let match: { id: string; email: string | null; phone: string | null; campus_id: string | null; title: string | null; granted_role: string | null } | null = null
-      const cols = 'id, email, phone, campus_id, title, granted_role'
+      let match: { id: string; email: string | null; phone: string | null; campus_id: string | null; title: string | null; granted_role: string | null; oc_person_id: number | null } | null = null
+      const cols = 'id, email, phone, campus_id, title, granted_role, oc_person_id'
       if (r.email) {
         const { data } = await db.from('people').select(cols).ilike('email', likeEscape(r.email)).eq('archived', false).limit(2)
         if (data && data.length > 1) {
@@ -94,12 +95,21 @@ export async function importPeople(input: z.input<typeof Input>): Promise<Import
       const raisesRole = access !== 'member' && RANK[access] > RANK[(match?.granted_role ?? 'member') as keyof typeof RANK]
       let personId: string
       let outcome: 'created' | 'updated'
+      const notes: string[] = []
       if (match) {
+        // Default: only blanks are filled. With "overwrite", the sheet's non-blank values replace
+        // what's on file (a blank cell never clears anything). Email can't change: it's the match key.
+        const take = (have: string | null, sheet: string | null) => !!sheet && (overwrite ? sheet !== have : !have)
         const fill: { email?: string; phone?: string; campus_id?: string; title?: string; granted_role?: typeof access } = {}
-        if (!match.email && r.email) fill.email = r.email
-        if (!match.phone && r.phone) fill.phone = r.phone
-        if (!match.campus_id && r.campusId) fill.campus_id = r.campusId
-        if (!match.title && r.title) fill.title = r.title
+        if (take(match.email, r.email)) fill.email = r.email!
+        if (take(match.phone, r.phone)) fill.phone = r.phone!
+        if (take(match.campus_id, r.campusId)) fill.campus_id = r.campusId!
+        if (take(match.title, r.title)) fill.title = r.title!
+        const replaced = (['phone', 'campus_id', 'title'] as const).filter((k) => fill[k] && match[k])
+        if (replaced.length) {
+          notes.push(`replaced ${replaced.map((k) => (k === 'campus_id' ? 'campus' : k)).join(', ')}`)
+          if (match.oc_person_id) notes.push('linked to OneChurch: correct it there too, or the nightly sync puts the old details back')
+        }
         if (raisesRole) fill.granted_role = access
         if (Object.keys(fill).length) {
           const { error } = await db.from('people').update(fill).eq('id', match.id)
@@ -127,7 +137,6 @@ export async function importPeople(input: z.input<typeof Input>): Promise<Import
         if (error) throw error
       }
 
-      const notes: string[] = []
       if (addToCareTeams && access !== 'member') {
         const { data: team } = await db.from('care_teams').select('id').eq('person_id', personId).eq('active', true).limit(1).maybeSingle()
         if (!team) {
@@ -150,7 +159,7 @@ export async function importPeople(input: z.input<typeof Input>): Promise<Import
 
   const count = (o: string) => results.filter((x) => x.outcome === o).length
   const stats = { created: count('created'), updated: count('updated'), skipped: count('skipped') }
-  await db.from('people_imports').insert({ file_name: fileName ?? null, granted_role: access, group_id: mainGroup, stats, results, created_by: v.userId })
+  await db.from('people_imports').insert({ file_name: fileName ?? null, granted_role: access, group_id: mainGroup, stats: { ...stats, overwrite }, results, created_by: v.userId })
   revalidatePath('/admin/members')
   revalidatePath('/admin/teams')
   revalidatePath('/admin/communications')
