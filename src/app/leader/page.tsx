@@ -7,6 +7,7 @@ import { Logo } from '@/components/ui'
 import { dueLabel, todayISO } from '@/lib/dates'
 import { logOutcome } from './actions'
 import { NoticedForm } from './noticed-form'
+import { Inbox } from '@/app/_inbox/inbox'
 
 export const metadata: Metadata = { title: 'My tasks' }
 
@@ -57,6 +58,7 @@ export default async function LeaderHome() {
       </header>
 
       <main className="-mt-8 space-y-5 rounded-t-3xl bg-canvas px-4 pt-6">
+        {v.personId && <Inbox personId={v.personId} firstName={v.firstName} />}
         {!list.length && (
           <p className="rounded-2xl border border-[#e5e2dc] bg-white p-6 text-[17px] text-ink-muted">
             No open tasks right now. New tasks will arrive here and by text.

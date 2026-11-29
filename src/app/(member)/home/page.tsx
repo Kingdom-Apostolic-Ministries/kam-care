@@ -7,6 +7,7 @@ import { Logo } from '@/components/ui'
 import { CHURCH_TZ, addDays, todayISO } from '@/lib/dates'
 import { CHECKIN_LABELS } from '@/lib/types'
 import { CheckinCard } from '../checkin-card'
+import { Inbox } from '@/app/_inbox/inbox'
 
 export const metadata: Metadata = { title: 'Home' }
 
@@ -51,6 +52,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         </form>
       </header>
 
+      <Inbox personId={v.personId} firstName={v.firstName} className="mb-5" />
 
       {sent === 'checkin' || recent ? (
         <section className="rounded-3xl bg-navy-900 p-6 text-white" aria-live="polite">

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isOneChurchConfigured, ocRequest } from '@/lib/onechurch/client'
 import type { OcPerson, Paged } from '@/lib/onechurch/types'
 import { syncRolesForPerson, upsertPerson } from '@/lib/onechurch/sync'
+import { applyGrantedRole } from '@/lib/accounts'
 
 /**
  * Matches a sign-in to one OneChurch person:
@@ -75,6 +76,8 @@ async function findBy(field: 'email' | 'phone', value: string): Promise<string[]
 }
 
 async function refreshRole(personId: string) {
+  // A role granted at import (e.g. pilot leaders) applies whether or not OneChurch is connected.
+  await applyGrantedRole(personId).catch((e) => console.error('granted role failed', e))
   if (!isOneChurchConfigured()) return
   const db = createAdminClient()
   const { data } = await db.from('people').select('oc_person_id').eq('id', personId).single()

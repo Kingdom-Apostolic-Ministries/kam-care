@@ -1,0 +1,225 @@
+'use client'
+import { useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { Button, Card, Field, Pill, buttonClass, cx, inputClass } from '@/components/ui'
+import { parseDelimited, rowsFromTable, templateCsv } from '@/lib/people-import'
+import { importPeople, type ImportResult } from './actions'
+
+type Cell = string | number | null
+const CAMPUS: Record<string, string> = { indianapolis: 'Indianapolis', detroit: 'Detroit', atlanta: 'Atlanta', global: 'Global' }
+
+const ACCESS = [
+  { value: 'member', label: 'Member', hint: 'Member portal: check-ins, prayer, requests.' },
+  { value: 'care_leader', label: 'Care leader', hint: 'Leader page: only their own assigned tasks.' },
+  { value: 'staff', label: 'Staff', hint: 'Admin portal, minus pastors-only matters. Pastors only.' },
+  { value: 'pastor', label: 'Pastor', hint: 'Everything, including sensitive matters. Pastors only.' },
+] as const
+
+export function ImportClient({ isPastor }: { isPastor: boolean }) {
+  const [table, setTable] = useState<Cell[][] | null>(null)
+  const [fileName, setFileName] = useState<string>('')
+  const [readError, setReadError] = useState<string | null>(null)
+  const [paste, setPaste] = useState('')
+  const [access, setAccess] = useState<(typeof ACCESS)[number]['value']>('member')
+  const [groupName, setGroupName] = useState('')
+  const [addToCareTeams, setAddToCareTeams] = useState(true)
+  const [result, setResult] = useState<ImportResult | null>(null)
+  const [pending, start] = useTransition()
+
+  const parsed = useMemo(() => (table ? rowsFromTable(table) : null), [table])
+  const ready = parsed?.rows.filter((r) => !r.problems.length) ?? []
+  const flagged = parsed?.rows.filter((r) => r.warnings.length && !r.problems.length).length ?? 0
+
+  async function onFile(file: File) {
+    setResult(null)
+    setReadError(null)
+    setFileName(file.name)
+    if (!groupName) setGroupName(file.name.replace(/\.(xlsx|csv|tsv|txt)$/i, '').replace(/[_-]+/g, ' ').slice(0, 80))
+    try {
+      if (/\.xlsx$/i.test(file.name)) {
+        const { default: readXlsxFile } = await import('read-excel-file/browser')
+        const sheets = await readXlsxFile(file)
+        // Use the first sheet that has a Name column.
+        const pick = sheets.map((s) => s.data as Cell[][]).find((d) => !rowsFromTable(d).error) ?? sheets[0]?.data
+        setTable(((pick ?? []) as unknown[][]).map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : (c as Cell) ?? null))))
+      } else if (/\.xls$/i.test(file.name)) {
+        setReadError('Old .xls files can’t be read. In Excel choose File → Save As → Excel Workbook (.xlsx), or paste the cells below.')
+      } else {
+        setTable(parseDelimited(await file.text()))
+      }
+    } catch (e) {
+      setReadError(e instanceof Error ? `Couldn’t read that file: ${e.message}` : 'Couldn’t read that file.')
+    }
+  }
+
+  function usePaste() {
+    setResult(null)
+    setReadError(null)
+    setFileName('Pasted cells')
+    setTable(parseDelimited(paste))
+  }
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([templateCsv()], { type: 'text/csv' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'kam-care-import-template.csv' })
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function submit() {
+    if (!table) return
+    start(async () => setResult(await importPeople({ table, access, groupName: groupName || undefined, addToCareTeams, fileName })))
+  }
+
+  function reset() {
+    setTable(null)
+    setResult(null)
+    setPaste('')
+    setFileName('')
+    setGroupName('')
+    // Each sheet chooses its own access, so a members sheet never inherits "Care leader".
+    setAccess('member')
+    setAddToCareTeams(true)
+  }
+
+  if (result?.ok) {
+    return (
+      <Card className="p-5">
+        <h2 className="font-serif text-xl font-semibold">Import finished</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          {result.created} added · {result.updated} already in KAM Care (blanks filled in) · {result.skipped} skipped. Nobody was emailed.
+        </p>
+        <ResultTable results={result.results ?? []} />
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={reset}>Import another sheet</Button>
+          <Link href="/admin/communications" className={buttonClass('secondary')}>Send them a message</Link>
+        </div>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      <Card className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-xl font-semibold">1. Choose a spreadsheet</h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Excel (.xlsx) or CSV with a header row. Columns used: Name, Role, Campus, Email Address, Phone Number, Verification, Notes, and an optional Groups column (separate several with ;). Other columns are ignored.
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={downloadTemplate}>Download template</Button>
+        </div>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-line p-4 text-center text-sm hover:border-navy-700">
+            <span className="font-semibold">Upload a file</span>
+            <span className="text-ink-muted">{fileName && fileName !== 'Pasted cells' ? fileName : '.xlsx, .csv'}</span>
+            <input type="file" accept=".xlsx,.csv,.tsv,.txt,.xls" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          </label>
+          <div>
+            <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4} className={inputClass} placeholder="…or copy the cells in Excel (including the header row) and paste here" aria-label="Paste cells from Excel" />
+            <Button variant="secondary" size="sm" className="mt-2" disabled={!paste.trim()} onClick={usePaste}>Use pasted cells</Button>
+          </div>
+        </div>
+        {(readError || parsed?.error) && <p className="mt-3 rounded-lg bg-urgent-bg px-3 py-2 text-sm text-urgent" role="alert">{readError ?? parsed?.error}</p>}
+      </Card>
+
+      {parsed && !parsed.error && (
+        <>
+          <Card className="p-5">
+            <h2 className="font-serif text-xl font-semibold">2. What this sheet is</h2>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <Field label="KAM Care access for everyone on this sheet" hint={ACCESS.find((a) => a.value === access)?.hint}>
+                <select value={access} onChange={(e) => setAccess(e.target.value as typeof access)} className={inputClass}>
+                  {ACCESS.map((a) => (
+                    <option key={a.value} value={a.value} disabled={!isPastor && (a.value === 'staff' || a.value === 'pastor')}>{a.label}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Add everyone to this group" hint="For sending messages to the whole list later. Leave blank for no group.">
+                <input value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={80} className={inputClass} placeholder="Pilot leaders" />
+              </Field>
+              {access !== 'member' && (
+                <label className="flex items-start gap-2 text-sm md:col-span-2">
+                  <input type="checkbox" checked={addToCareTeams} onChange={(e) => setAddToCareTeams(e.target.checked)} className="mt-0.5" />
+                  <span>Also list each person on <b>Care teams</b> so care tasks can be assigned to them (Role column becomes their role line).</span>
+                </label>
+              )}
+            </div>
+            <p className="mt-4 rounded-lg bg-navy-50 px-3 py-2 text-sm text-navy-900">
+              Silent import: no invite, email or text is sent. People already in KAM Care (same email) keep their OneChurch details; only blanks are filled. When someone signs in later with this email or phone, they land in the right place with this access.
+            </p>
+          </Card>
+
+          <Card className="overflow-x-auto">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
+              <div>
+                <h2 className="font-serif text-xl font-semibold">3. Check and import</h2>
+                <p className="text-sm text-ink-muted">
+                  {ready.length} ready{flagged ? ` · ${flagged} worth a look` : ''}{parsed.rows.length - ready.length ? ` · ${parsed.rows.length - ready.length} will be skipped` : ''}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={reset}>Start over</Button>
+                <Button onClick={submit} disabled={pending || !ready.length}>{pending ? 'Importing…' : `Import ${ready.length} ${ready.length === 1 ? 'person' : 'people'}`}</Button>
+              </div>
+            </div>
+            {result?.error && <p className="mx-5 mb-3 rounded-lg bg-urgent-bg px-3 py-2 text-sm text-urgent" role="alert">{result.error}</p>}
+            <table className="w-full min-w-[820px] text-sm">
+              <thead className="bg-canvas text-left text-[11px] tracking-wide text-ink-muted uppercase">
+                <tr>
+                  <th className="px-5 py-2.5 font-semibold">Row</th>
+                  <th className="px-3 py-2.5 font-semibold">Name</th>
+                  <th className="px-3 py-2.5 font-semibold">Role</th>
+                  <th className="px-3 py-2.5 font-semibold">Campus</th>
+                  <th className="px-3 py-2.5 font-semibold">Email</th>
+                  <th className="px-3 py-2.5 font-semibold">Phone</th>
+                  <th className="px-3 py-2.5 pr-5 font-semibold">Check</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {parsed.rows.map((r) => (
+                  <tr key={r.row} className={cx(r.problems.length && 'bg-urgent-bg/40')}>
+                    <td className="px-5 py-2 text-ink-muted">{r.row}</td>
+                    <td className="px-3 py-2 font-medium">{[r.title, r.firstName, r.lastName].filter(Boolean).join(' ') || '—'}</td>
+                    <td className="px-3 py-2">{r.roleLine ?? '—'}</td>
+                    <td className="px-3 py-2">{r.campusId ? CAMPUS[r.campusId] : '—'}</td>
+                    <td className="px-3 py-2">{r.email ?? '—'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{r.phone ?? '—'}</td>
+                    <td className="px-3 py-2 pr-5">
+                      {r.problems.map((p) => <Pill key={p} tone="bad" className="mr-1 mb-1">{p}</Pill>)}
+                      {r.warnings.map((w) => <Pill key={w} tone="warn" className="mr-1 mb-1">{w}</Pill>)}
+                      {!r.problems.length && !r.warnings.length && <Pill tone="ok">OK</Pill>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </>
+      )}
+    </div>
+  )
+}
+
+function ResultTable({ results }: { results: NonNullable<ImportResult['results']> }) {
+  const tone = { created: 'ok', updated: 'navy', skipped: 'bad' } as const
+  return (
+    <div className="mt-4 overflow-x-auto rounded-lg border border-line">
+      <table className="w-full min-w-[600px] text-sm">
+        <tbody className="divide-y divide-line">
+          {results.map((r) => (
+            <tr key={r.row}>
+              <td className="px-3 py-2 text-ink-muted">{r.row}</td>
+              <td className="px-3 py-2 font-medium">
+                {r.personId ? <Link href={`/admin/members/${r.personId}`} className="hover:underline">{r.name}</Link> : r.name}
+              </td>
+              <td className="px-3 py-2"><Pill tone={tone[r.outcome]}>{r.outcome === 'updated' ? 'already here' : r.outcome}</Pill></td>
+              <td className="px-3 py-2 text-ink-muted">{r.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

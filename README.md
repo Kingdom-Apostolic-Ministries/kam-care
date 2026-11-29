@@ -6,7 +6,7 @@ with **kam.onechurchsoftware.com**.
 
 | Who | Where | What they see |
 |---|---|---|
-| Pastors & staff | `/admin` | Care queue, members, insights, teams, templates, OneChurch connection |
+| Pastors & staff | `/admin` | Care queue, members, communications, import, insights, teams, templates, OneChurch connection |
 | Care leaders | `/leader` | Only their own tasks, and only while the task is open |
 | Members | `/home` | Weekly check-in, prayer, practical help, life moments, their requests, privacy |
 
@@ -168,6 +168,11 @@ These follow OneChurch's public API reference. Confirm them with real data:
 - **Livestream** (Global Campus) isn't in OneChurch. It needs the streaming platform's export or API. Until then, Global Campus attendance comes from OneChurch check-ins only.
 - **Life dates**: birthday and anniversary come from People. Work anniversaries and shut-in status need their Custom Field ids.
 - **Notes write-back**: confirm the `private` privacy level and note type.
+
+## Importing people and sending messages
+
+- **Import people** (`/admin/import`): upload an Excel (.xlsx) or CSV file, or paste cells from Excel. Columns: Name, Role, Campus, Email Address, Phone Number, Verification, Notes, optional Groups (`;`-separated). Choose the KAM Care access for the sheet (member, care leader; staff and pastor need a pastor) and a group to add everyone to. The import is silent: no invite, email or text goes out. People are matched by email (phone only when there's no email); existing OneChurch details are kept and only blanks are filled. The access is stored on the person (`people.granted_role`) and applied when they first sign in. It only ever raises a role.
+- **Communications** (`/admin/communications`): send to groups, "all care leaders", "all staff and pastors" and/or individual people, in the app (shown on their home or leader page), by email (Resend batch API) and/or text (Twilio). Members who turned off texts or emails are skipped for that channel. `{first_name}` and `{sign_in_link}` are filled in per person. Each send records per-person delivery and in-app read status. Groups are managed from the same page.
 
 ## Not built yet
 

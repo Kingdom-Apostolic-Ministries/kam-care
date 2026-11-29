@@ -34,3 +34,22 @@ export async function getLoginStatus(personId: string, personEmail: string | nul
   if (finished || u.other_providers) return { state: 'active', email: u.email, userId: u.user_id, lastSignInAt: u.last_sign_in_at }
   return { state: 'invited', email: u.email, userId: u.user_id, invitedAt: u.invited_at }
 }
+
+const ROLE_RANK = { member: 0, care_leader: 1, staff: 2, pastor: 3 } as const
+type Role = keyof typeof ROLE_RANK
+
+/**
+ * Applies a role granted in KAM Care (bulk import) to every sign-in linked to this person.
+ * Only raises a role, never lowers it, and marks it manual so the OneChurch sync keeps it.
+ */
+export async function applyGrantedRole(personId: string) {
+  const db = createAdminClient()
+  const { data: person } = await db.from('people').select('granted_role').eq('id', personId).maybeSingle()
+  const granted = person?.granted_role as Role | null | undefined
+  if (!granted || granted === 'member') return
+  const { data: profiles } = await db.from('profiles').select('user_id, role').eq('person_id', personId)
+  for (const p of profiles ?? []) {
+    if (ROLE_RANK[p.role as Role] >= ROLE_RANK[granted]) continue
+    await db.from('profiles').update({ role: granted, role_source: 'manual' }).eq('user_id', p.user_id)
+  }
+}

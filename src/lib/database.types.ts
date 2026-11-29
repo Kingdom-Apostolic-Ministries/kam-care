@@ -253,6 +253,46 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"communication_recipients": {
+                  Row: {
+                    "communication_id": string,"email_status": string | null,"in_app": boolean,"person_id": string,"read_at": string | null,"text_status": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "communication_id": string,"email_status"?: string | null,"in_app"?: boolean,"person_id": string,"read_at"?: string | null,"text_status"?: string | null
+                  }
+                  Update: {
+                    "communication_id"?: string,"email_status"?: string | null,"in_app"?: boolean,"person_id"?: string,"read_at"?: string | null,"text_status"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "communication_recipients_communication_id_fkey"
+      columns: ["communication_id"]
+isOneToOne: false
+      referencedRelation: "communications"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "communication_recipients_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"communications": {
+                  Row: {
+                    "audience": string,"body": string,"channels": (string)[],"created_at": string,"created_by": string | null,"id": string,"recipient_count": number,"stats": NonNullable<Json>,"subject": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "audience": string,"body": string,"channels": (string)[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"recipient_count"?: number,"stats"?: NonNullable<Json>,"subject": string
+                  }
+                  Update: {
+                    "audience"?: string,"body"?: string,"channels"?: (string)[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"recipient_count"?: number,"stats"?: NonNullable<Json>,"subject"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"consents": {
                   Row: {
                     "celebrate_milestones": boolean,"emails": boolean,"person_id": string,"social_connected": boolean,"social_provider": string | null,"texts": boolean,"updated_at": string,"use_attendance": boolean,"use_giving": boolean,"weekly_checkin": boolean
@@ -272,6 +312,46 @@ isOneToOne: true
       referencedRelation: "people"
       referencedColumns: ["id"]
     }
+                  ]
+                },"contact_group_members": {
+                  Row: {
+                    "added_at": string,"group_id": string,"person_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"group_id": string,"person_id": string
+                  }
+                  Update: {
+                    "added_at"?: string,"group_id"?: string,"person_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "contact_group_members_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "contact_groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contact_group_members_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"contact_groups": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"description": string | null,"id": string,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"id"?: string,"name": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"id"?: string,"name"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"giving_patterns": {
                   Row: {
@@ -411,14 +491,14 @@ isOneToOne: false
                   ]
                 },"people": {
                   Row: {
-                    "anniversary": string | null,"archived": boolean,"birthday": string | null,"campus_id": string | null,"created_at": string,"deceased": boolean,"display_name": string | null,"email": string | null,"family_position": string | null,"first_name": string,"household_id": string | null,"id": string,"is_guest": boolean,"last_name": string,"member_since": string | null,"ministries": (string)[],"oc_person_id": number | null,"phone": string | null,"synced_at": string | null,"title": string | null
+                    "anniversary": string | null,"archived": boolean,"birthday": string | null,"campus_id": string | null,"created_at": string,"deceased": boolean,"display_name": string | null,"email": string | null,"family_position": string | null,"first_name": string,"granted_role": Database["public"]['Enums']["app_role"] | null,"household_id": string | null,"id": string,"is_guest": boolean,"last_name": string,"member_since": string | null,"ministries": (string)[],"oc_person_id": number | null,"phone": string | null,"synced_at": string | null,"title": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "anniversary"?: string | null,"archived"?: boolean,"birthday"?: string | null,"campus_id"?: string | null,"created_at"?: string,"deceased"?: boolean,"display_name"?: never,"email"?: string | null,"family_position"?: string | null,"first_name": string,"household_id"?: string | null,"id"?: string,"is_guest"?: boolean,"last_name": string,"member_since"?: string | null,"ministries"?: (string)[],"oc_person_id"?: number | null,"phone"?: string | null,"synced_at"?: string | null,"title"?: string | null
+                    "anniversary"?: string | null,"archived"?: boolean,"birthday"?: string | null,"campus_id"?: string | null,"created_at"?: string,"deceased"?: boolean,"display_name"?: never,"email"?: string | null,"family_position"?: string | null,"first_name": string,"granted_role"?: Database["public"]['Enums']["app_role"] | null,"household_id"?: string | null,"id"?: string,"is_guest"?: boolean,"last_name": string,"member_since"?: string | null,"ministries"?: (string)[],"oc_person_id"?: number | null,"phone"?: string | null,"synced_at"?: string | null,"title"?: string | null
                   }
                   Update: {
-                    "anniversary"?: string | null,"archived"?: boolean,"birthday"?: string | null,"campus_id"?: string | null,"created_at"?: string,"deceased"?: boolean,"display_name"?: never,"email"?: string | null,"family_position"?: string | null,"first_name"?: string,"household_id"?: string | null,"id"?: string,"is_guest"?: boolean,"last_name"?: string,"member_since"?: string | null,"ministries"?: (string)[],"oc_person_id"?: number | null,"phone"?: string | null,"synced_at"?: string | null,"title"?: string | null
+                    "anniversary"?: string | null,"archived"?: boolean,"birthday"?: string | null,"campus_id"?: string | null,"created_at"?: string,"deceased"?: boolean,"display_name"?: never,"email"?: string | null,"family_position"?: string | null,"first_name"?: string,"granted_role"?: Database["public"]['Enums']["app_role"] | null,"household_id"?: string | null,"id"?: string,"is_guest"?: boolean,"last_name"?: string,"member_since"?: string | null,"ministries"?: (string)[],"oc_person_id"?: number | null,"phone"?: string | null,"synced_at"?: string | null,"title"?: string | null
                   }
                   Relationships: [
                     {
@@ -432,6 +512,26 @@ isOneToOne: false
       columns: ["household_id"]
 isOneToOne: false
       referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"people_imports": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"file_name": string | null,"granted_role": Database["public"]['Enums']["app_role"],"group_id": string | null,"id": string,"results": NonNullable<Json>,"stats": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"file_name"?: string | null,"granted_role"?: Database["public"]['Enums']["app_role"],"group_id"?: string | null,"id"?: string,"results"?: NonNullable<Json>,"stats"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"file_name"?: string | null,"granted_role"?: Database["public"]['Enums']["app_role"],"group_id"?: string | null,"id"?: string,"results"?: NonNullable<Json>,"stats"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "people_imports_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "contact_groups"
       referencedColumns: ["id"]
     }
                   ]
@@ -475,20 +575,6 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"removed_people": {
-                  Row: {
-                    "name": string | null,"oc_person_id": number,"removed_at": string,"removed_by": string | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "name"?: string | null,"oc_person_id": number,"removed_at"?: string,"removed_by"?: string | null
-                  }
-                  Update: {
-                    "name"?: string | null,"oc_person_id"?: number,"removed_at"?: string,"removed_by"?: string | null
-                  }
-                  Relationships: [
-                    
-                  ]
                 },"profiles": {
                   Row: {
                     "campus_id": string | null,"created_at": string,"is_admin": boolean,"last_role_sync_at": string | null,"match_status": string,"person_id": string | null,"role": Database["public"]['Enums']["app_role"],"role_source": string,"user_id": string
@@ -514,6 +600,20 @@ isOneToOne: true
       referencedRelation: "people"
       referencedColumns: ["id"]
     }
+                  ]
+                },"removed_people": {
+                  Row: {
+                    "name": string | null,"oc_person_id": number,"removed_at": string,"removed_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "name"?: string | null,"oc_person_id": number,"removed_at"?: string,"removed_by"?: string | null
+                  }
+                  Update: {
+                    "name"?: string | null,"oc_person_id"?: number,"removed_at"?: string,"removed_by"?: string | null
+                  }
+                  Relationships: [
+                    
                   ]
                 },"role_mappings": {
                   Row: {
@@ -663,18 +763,25 @@ isOneToOne: false
 "is_pastor":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
-"login_for_email":
-{ Args: { "p_email": string }; Returns: { "user_id": string,"email": string,"invited_at": string | null,"last_sign_in_at": string | null,"has_password": boolean,"other_providers": boolean }[]
-                           },
 "leader_can_see_person":
 { Args: { "p": string }; Returns: boolean
+                           },
+"leader_find_people":
+{ Args: { "q": string }; Returns: {
+              "campus": string,"display_name": string,"id": string
+            }[]
                            },
 "log_task_outcome":
 { Args: { "p_channel"?: Database["public"]['Enums']["channel"],"p_outcome": Database["public"]['Enums']["task_outcome"],"p_task": string }; Returns: undefined
                            },
-"leader_find_people":
-{ Args: { q: string }; Returns: { id: string; display_name: string; campus: string | null }[]
-                           }
+"login_for_email":
+{ Args: { "p_email": string }; Returns: {
+              "email": string,"has_password": boolean,"invited_at": string,"last_sign_in_at": string,"other_providers": boolean,"user_id": string
+            }[]
+                           },
+"mark_message_read":
+{ Args: { "p_communication": string }; Returns: undefined
+                           },
 "my_team_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            }

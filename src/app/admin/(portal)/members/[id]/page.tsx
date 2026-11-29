@@ -9,7 +9,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { loadMember, recentWeekdays } from '@/lib/data/member'
 import { addDays, daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
 import { CHANNEL_LABELS, CHECKIN_LABELS } from '@/lib/types'
-import { Card, CardHeader, Empty, Initials, PastorsOnly, Pill, cx } from '@/components/ui'
+import { Card, CardHeader, Empty, Initials, PastorsOnly, Pill, buttonClass, cx } from '@/components/ui'
 import { getLoginStatus } from '@/lib/accounts'
 import { ActivityFeed, AssignFollowUp, ChangeAccess, CheckInNextWeek, DeleteMember, FlagForCare, NextActionComposer, PastoralNoteForm, SignInAccess, TextComposer, type ActivityItem } from './member-client'
 
@@ -238,6 +238,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <Card className="p-5">
             <h2 className="mb-3 font-serif text-lg font-semibold">KAM Care sign-in</h2>
             <SignInAccess personId={person.id} firstName={person.first_name} status={login} canFix={viewer.isAdmin} />
+            <Link href={`/admin/communications?to=${person.id}`} className={cx(buttonClass('secondary', 'sm'), 'mt-3')}>Send a message</Link>
           </Card>
 
           <Card className="p-5">

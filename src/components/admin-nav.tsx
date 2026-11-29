@@ -8,6 +8,8 @@ import clsx from 'clsx'
 const NAV = [
   { href: '/admin', label: 'Care queue' },
   { href: '/admin/members', label: 'Members' },
+  { href: '/admin/communications', label: 'Communications' },
+  { href: '/admin/import', label: 'Import people' },
   { href: '/admin/insights', label: 'Insights' },
   { href: '/admin/signals', label: 'Signals & consent' },
   { href: '/admin/teams', label: 'Care teams' },

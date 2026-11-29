@@ -43,3 +43,28 @@ export async function sendEmail(to: string | null | undefined, subject: string, 
 export function fillTemplate(body: string, vars: Record<string, string | number | undefined | null>) {
   return body.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m))
 }
+
+/**
+ * Sends many emails through Resend's batch endpoint (up to 100 per request), so a group message
+ * doesn't trip Resend's per-second rate limit. Returns one status per message, in order.
+ */
+export async function sendEmailBatch(messages: { to: string; subject: string; text: string }[]): Promise<DeliveryStatus[]> {
+  const { apiKey, from } = env.resend
+  if (!apiKey) {
+    console.info('[email:not_configured]', messages.length, 'messages')
+    return messages.map(() => 'not_configured')
+  }
+  const out: DeliveryStatus[] = []
+  for (let i = 0; i < messages.length; i += 100) {
+    const chunk = messages.slice(i, i + 100)
+    const res = await fetch('https://api.resend.com/emails/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(chunk.map((m) => ({ from, to: m.to, subject: m.subject, text: m.text }))),
+    })
+    if (!res.ok) console.error('[email-batch:failed]', res.status, await res.text().catch(() => ''))
+    out.push(...chunk.map(() => (res.ok ? 'sent' as const : 'failed' as const)))
+    if (i + 100 < messages.length) await new Promise((r) => setTimeout(r, 600))
+  }
+  return out
+}
