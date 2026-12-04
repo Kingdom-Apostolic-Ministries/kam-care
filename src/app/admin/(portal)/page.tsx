@@ -3,11 +3,11 @@ import type { Metadata } from 'next'
 import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { dueLabel, fmtLong, fmtShort, todayISO } from '@/lib/dates'
-import { Bar, Card, CardHeader, Empty, PageTitle, PastorsOnly, Pill, SensitivePill, Stat, UrgencyPill, cx } from '@/components/ui'
+import { Bar, Card, CardHeader, Empty, PageTitle, PastorsOnly, Pill, SensitivePill, Stat, UrgencyPill, buttonClass, cx } from '@/components/ui'
 import {
-  MOMENT_TILES, applyFilter, loadGiving, loadKpis, loadMoments, loadOutcomes, loadPulse, loadQueue, loadSources, type QueueFilter,
+  DONE_DAYS, MOMENT_TILES, applyFilter, loadGiving, loadKpis, loadMoments, loadOutcomes, loadPulse, loadQueue, loadSources, type QueueFilter,
 } from '@/lib/data/queue'
-import { CampusSelect, DoItButtons, OwnerSelect, RunOutreachButton } from './queue-client'
+import { CampusSelect, DoItButtons, OwnerSelect, QuerySelect, ReopenButton, RunOutreachButton, UnsnoozeButton } from './queue-client'
 
 export const metadata: Metadata = { title: 'Care queue' }
 
@@ -17,9 +17,16 @@ const FILTERS: { key: QueueFilter; label: string }[] = [
   { key: 'mine', label: 'Mine' },
   { key: 'sensitive', label: 'Sensitive' },
   { key: 'unassigned', label: 'Unassigned' },
+  { key: 'snoozed', label: 'Snoozed' },
+  { key: 'done', label: 'Done' },
 ]
 
-export default async function CareQueuePage({ searchParams }: { searchParams: Promise<{ campus?: string; filter?: string }> }) {
+const PAGE_SIZES = [10, 25, 50, 100]
+const DEFAULT_PAGE_SIZE = 25
+
+type SearchParams = { campus?: string; filter?: string; team?: string; size?: string; page?: string; undo?: string }
+
+export default async function CareQueuePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const viewer = await requireStaff()
   const sp = await searchParams
   const campus = sp.campus || null
@@ -37,12 +44,27 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
     viewer.role === 'pastor' ? loadGiving(sb) : Promise.resolve(null),
   ])
   const kpis = await loadKpis(sb, queue.rows, campus)
-  const rows = applyFilter(queue.rows, filter, viewer.teamIds)
+  const team = teams?.some((t) => t.id === sp.team) ? sp.team! : ''
+  const size = PAGE_SIZES.includes(Number(sp.size)) ? Number(sp.size) : DEFAULT_PAGE_SIZE
+  const filtered = applyFilter(queue, filter, viewer.teamIds).filter((r) => !team || r.ownerTeamId === team)
+  const pages = Math.max(1, Math.ceil(filtered.length / size))
+  const page = Math.min(pages, Math.max(1, Number(sp.page) || 1))
+  const rows = filtered.slice((page - 1) * size, page * size)
+  const justDone = sp.undo ? queue.done.find((r) => r.caseId === sp.undo) : undefined
   const campusName = campuses?.find((c) => c.id === campus)?.name
 
   const momentCount = (t: string) => moments.counts.get(t as never) ?? 0
   const lowest = pulse.filter((p) => p.score !== null).sort((a, b) => (a.score ?? 0) - (b.score ?? 0))[0]
-  const href = (f: QueueFilter) => `/admin?${new URLSearchParams({ ...(campus ? { campus } : {}), ...(f !== 'all' ? { filter: f } : {}) })}`
+  const query = (over: Partial<Record<'filter' | 'page', string>>) => {
+    const q = new URLSearchParams({ ...(campus ? { campus } : {}), ...(filter !== 'all' ? { filter } : {}), ...(team ? { team } : {}), ...(size !== DEFAULT_PAGE_SIZE ? { size: String(size) } : {}) })
+    for (const [k, v] of Object.entries(over)) { if (v) q.set(k, v); else q.delete(k) }
+    if (q.get('filter') === 'all') q.delete('filter')
+    if (q.get('page') === '1') q.delete('page')
+    return `/admin${q.size ? `?${q}` : ''}`
+  }
+  const href = (f: QueueFilter) => query({ filter: f, page: '' })
+  const isDone = filter === 'done'
+  const isSnoozed = filter === 'snoozed'
 
   return (
     <div className="mx-auto max-w-[1280px]">
@@ -118,8 +140,17 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_17.5rem]">
         {/* Next best actions */}
         <Card className="min-w-0">
-          <CardHeader title="Next best actions" subtitle="Ranked by urgency, then time since last touch" />
-          <div className="flex flex-wrap gap-2 px-5 pb-4">
+          <CardHeader
+            title="Next best actions"
+            subtitle={isDone ? `Completed in the last ${DONE_DAYS} days, newest first. Reopen puts one back in the queue.` : isSnoozed ? 'Snoozed, soonest back first' : 'Ranked by urgency, then time since last touch'}
+          />
+          {justDone && (
+            <div role="status" className="mx-5 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-navy-900 px-4 py-3 text-sm text-white">
+              <span>Marked done: <span className="font-semibold">{justDone.name}</span> · {justDone.actionTitle}</span>
+              <ReopenButton caseId={justDone.caseId} label="Undo" onDark />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 px-5 pb-3">
             {FILTERS.map((f) => (
               <Link
                 key={f.key}
@@ -133,6 +164,13 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               </Link>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-5 py-3">
+            <QuerySelect name="team" label="Assigned to" value={team} options={[{ value: '', label: 'Anyone' }, ...(teams ?? []).map((t) => ({ value: t.id, label: t.name }))]} />
+            <QuerySelect name="size" label="Show" value={String(size)} options={PAGE_SIZES.map((n) => ({ value: n === DEFAULT_PAGE_SIZE ? '' : String(n), label: `${n} per page` }))} />
+            <span className="text-sm text-ink-muted sm:ml-auto">
+              {filtered.length === 0 ? 'Nothing to show' : `${(page - 1) * size + 1}–${Math.min(page * size, filtered.length)} of ${filtered.length}`}
+            </span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-canvas text-left text-[11px] tracking-wide text-ink-muted uppercase">
@@ -141,7 +179,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
                   <th className="px-3 py-2.5 font-semibold">Why flagged</th>
                   <th className="px-3 py-2.5 font-semibold">Recommended action</th>
                   <th className="px-3 py-2.5 font-semibold">Owner</th>
-                  <th className="px-3 py-2.5 pr-5 font-semibold">Do it</th>
+                  <th className="px-3 py-2.5 pr-5 font-semibold">{isDone ? 'Completed' : isSnoozed ? 'Snoozed until' : 'Do it'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -161,22 +199,47 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
                       {r.actionDetail && <span className="block text-ink-muted">{r.actionDetail}</span>}
                     </td>
                     <td className="px-3 py-4">
-                      <OwnerSelect key={r.ownerTeamId ?? 'none'} caseId={r.caseId} value={r.ownerTeamId} teams={teams ?? []} />
-                      {r.dueOn && (
+                      {isDone
+                        ? <span className="text-ink-muted">{teams?.find((t) => t.id === r.ownerTeamId)?.name ?? 'Unassigned'}</span>
+                        : <OwnerSelect key={r.ownerTeamId ?? 'none'} caseId={r.caseId} value={r.ownerTeamId} teams={teams ?? []} />}
+                      {!isDone && r.dueOn && (
                         <span className={cx('mt-1 block text-xs', r.dueOn < todayISO() ? 'text-urgent' : 'text-ink-muted')}>
                           Due {dueLabel(r.dueOn)}
                         </span>
                       )}
                     </td>
                     <td className="px-3 py-4 pr-5">
-                      <DoItButtons caseId={r.caseId} personId={r.personId} phone={r.phone} email={r.email} channel={r.channels[0] ?? 'call'} />
+                      {isDone ? (
+                        <span className="flex flex-col items-start gap-2">
+                          {r.closedAt && <span className="text-xs text-ink-muted">{fmtShort(r.closedAt.slice(0, 10))}</span>}
+                          <ReopenButton caseId={r.caseId} />
+                        </span>
+                      ) : isSnoozed ? (
+                        <span className="flex flex-col items-start gap-2">
+                          {r.snoozedUntil && <span className="text-xs text-ink-muted">{fmtShort(r.snoozedUntil)}</span>}
+                          <UnsnoozeButton caseId={r.caseId} />
+                        </span>
+                      ) : (
+                        <DoItButtons caseId={r.caseId} personId={r.personId} phone={r.phone} email={r.email} channel={r.channels[0] ?? 'call'} />
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {rows.length === 0 && <Empty>No open care needs here. Thank you for caring well.</Empty>}
+            {rows.length === 0 && (
+              <Empty>{isDone ? `Nothing completed in the last ${DONE_DAYS} days.` : isSnoozed ? 'Nothing snoozed.' : 'No open care needs here. Thank you for caring well.'}</Empty>
+            )}
           </div>
+          {pages > 1 && (
+            <nav className="flex items-center justify-between border-t border-line px-5 py-3 text-sm" aria-label="Pages">
+              <span className="text-ink-muted">Page {page} of {pages}</span>
+              <span className="flex gap-2">
+                {page > 1 && <Link className={buttonClass('secondary', 'sm')} href={query({ page: String(page - 1) })} scroll={false}>Previous</Link>}
+                {page < pages && <Link className={buttonClass('secondary', 'sm')} href={query({ page: String(page + 1) })} scroll={false}>Next</Link>}
+              </span>
+            </nav>
+          )}
         </Card>
 
         {/* Right column */}

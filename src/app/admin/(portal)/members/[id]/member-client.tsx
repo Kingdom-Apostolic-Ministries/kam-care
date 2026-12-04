@@ -1,11 +1,11 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useState, useTransition } from 'react'
 import { buttonClass, cx, inputClass } from '@/components/ui'
 import { SENSITIVE_REASONS } from '@/lib/types'
 import { addDays, fmtShort } from '@/lib/dates'
 import {
-  addPastoralNote, assignFollowUp, changeAccess, checkInNextWeek, deleteMember, fixMistypedSignIn, flagForCare, inviteToKamCare, referCounseling, scheduleCall, sendPasswordReset, sendText, snoozeCase, type ActionState,
+  addPastoralNote, assignFollowUp, undoNextAction, type Undo, changeAccess, checkInNextWeek, deleteMember, fixMistypedSignIn, flagForCare, inviteToKamCare, referCounseling, scheduleCall, sendPasswordReset, sendText, snoozeCase, type ActionState,
 } from './actions'
 
 function Status({ state, dark }: { state: ActionState; dark?: boolean }) {
@@ -20,15 +20,21 @@ function Status({ state, dark }: { state: ActionState; dark?: boolean }) {
 type Team = { id: string; name: string; subtitle: string | null }
 
 export function NextActionComposer({ personId, caseId, suggested }: { personId: string; caseId: string; suggested: string }) {
-  const [textState, textAction, textPending] = useActionState(sendText, null)
-  const [callState, callAction, callPending] = useActionState(scheduleCall, null)
-  const [referState, referAction, referPending] = useActionState(referCounseling, null)
-  const [snoozeState, snoozeAction, snoozePending] = useActionState(snoozeCase, null)
-  const [weekState, weekAction, weekPending] = useActionState(checkInNextWeek, null)
-  const last = [textState, callState, referState, snoozeState, weekState].find(Boolean) ?? null
+  // One state for all five buttons, so the message (and its Undo) is always for the last one clicked.
+  const [last, action, pending] = useActionState(async (prev: ActionState, fd: FormData): Promise<ActionState> => {
+    switch (fd.get('intent')) {
+      case 'week': return checkInNextWeek(prev, fd)
+      case 'call': return scheduleCall(prev, fd)
+      case 'refer': return referCounseling(prev, fd)
+      case 'snooze': return snoozeCase(prev, fd)
+      default: return sendText(prev, fd)
+    }
+  }, null)
+  // Ignore undo results once the next action has replaced them.
+  const [undone, setUndone] = useState<{ for: ActionState; result: ActionState } | null>(null)
   return (
     <div id="compose">
-      <form action={textAction}>
+      <form action={action}>
         <input type="hidden" name="personId" value={personId} />
         <input type="hidden" name="caseId" value={caseId} />
         <label className="mb-1 block text-sm font-medium text-white/90" htmlFor="sms-body">Suggested text (edit before sending)</label>
@@ -40,15 +46,34 @@ export function NextActionComposer({ personId, caseId, suggested }: { personId: 
           className="w-full rounded-lg border border-white/15 bg-navy-800/60 p-3 text-[15px] leading-relaxed text-white placeholder:text-white/50 focus:border-white/40 focus:outline-none"
         />
         <div className="mt-3 flex flex-wrap gap-2">
-          <button className={cx(buttonClass('primary'), 'bg-navy-800 ring-1 ring-white/10')} disabled={textPending}>{textPending ? 'Sending…' : 'Send text'}</button>
-          <button formAction={weekAction} className={buttonClass('onDark')} disabled={weekPending}>Check in again in 1 week</button>
-          <button formAction={callAction} className={buttonClass('onDark')} disabled={callPending}>Schedule call</button>
-          <button formAction={referAction} className={buttonClass('onDark')} disabled={referPending}>Refer to Counseling Services</button>
-          <button formAction={snoozeAction} className={buttonClass('onDark')} disabled={snoozePending}>Snooze 3 days</button>
+          <button name="intent" value="text" className={cx(buttonClass('primary'), 'bg-navy-800 ring-1 ring-white/10')} disabled={pending}>Send text</button>
+          <button name="intent" value="week" className={buttonClass('onDark')} disabled={pending}>Check in again in 1 week</button>
+          <button name="intent" value="call" className={buttonClass('onDark')} disabled={pending}>Schedule call</button>
+          <button name="intent" value="refer" className={buttonClass('onDark')} disabled={pending}>Refer to Counseling Services</button>
+          <button name="intent" value="snooze" className={buttonClass('onDark')} disabled={pending}>Snooze 3 days</button>
         </div>
       </form>
-      <div className="mt-2"><Status state={last} dark /></div>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Status state={undone?.for === last ? undone.result : last} dark />
+        {last?.undo && undone?.for !== last && (
+          <UndoButton personId={personId} undo={last.undo} onDone={(result) => setUndone({ for: last, result })} />
+        )}
+      </div>
     </div>
+  )
+}
+
+function UndoButton({ personId, undo, onDone }: { personId: string; undo: Undo; onDone: (result: ActionState) => void }) {
+  const [pending, start] = useTransition()
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => start(async () => onDone(await undoNextAction(personId, undo)))}
+      className="text-sm font-semibold text-white underline underline-offset-2 hover:text-white/80"
+    >
+      {pending ? 'Undoing…' : 'Undo'}
+    </button>
   )
 }
 

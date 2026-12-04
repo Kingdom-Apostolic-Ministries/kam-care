@@ -19,13 +19,17 @@ import { ACCEPT_PATH } from '@/app/login/paths'
 const uuid = z.guid()
 const optionalUuid = z.preprocess((v) => (v === '' || v === null ? undefined : v), uuid.optional())
 
-export type ActionState = { ok?: string; error?: string } | null
+/** What an Undo button needs to reverse a next-best-action step. */
+export type Undo = { kind: 'tasks'; taskIds: string[] } | { kind: 'snooze'; caseId: string; previous: string | null }
 
-const done = (personId: string, ok: string): ActionState => {
+export type ActionState = { ok?: string; error?: string; undo?: Undo } | null
+
+const done = (personId: string, ok: string, undo?: Undo): ActionState => {
   revalidatePath(`/admin/members/${personId}`)
   revalidatePath('/admin')
-  return { ok }
+  return undo ? { ok, undo } : { ok }
 }
+const taskUndo = (tasks: { id: string }[]): Undo => ({ kind: 'tasks', taskIds: tasks.map((t) => t.id) })
 const fail = (e: unknown): ActionState => ({ error: e instanceof z.ZodError ? 'Please check the form.' : e instanceof Error ? e.message : 'Something went wrong' })
 
 /** Confirms through RLS that the viewer can see this person (and case, when given). */
@@ -71,8 +75,8 @@ export async function scheduleCall(_: ActionState, fd: FormData): Promise<Action
     const caseId = uuid.parse(fd.get('caseId'))
     const { v, sb } = await verify(personId, caseId)
     const { data: c } = await sb.from('care_cases').select('owner_team_id, sensitive').eq('id', caseId).single()
-    await addTasks(createAdminClient(), caseId, personId, [{ title: 'Follow-up call', task_type: 'call', team_id: c?.owner_team_id, due_on: addDays(todayISO(), 2) }], c?.sensitive ?? false, v.userId)
-    return done(personId, 'Call scheduled for 2 days from now.')
+    const added = await addTasks(createAdminClient(), caseId, personId, [{ title: 'Follow-up call', task_type: 'call', team_id: c?.owner_team_id, due_on: addDays(todayISO(), 2) }], c?.sensitive ?? false, v.userId)
+    return done(personId, 'Call scheduled for 2 days from now.', taskUndo(added))
   } catch (e) {
     return fail(e)
   }
@@ -85,8 +89,8 @@ export async function referCounseling(_: ActionState, fd: FormData): Promise<Act
     const { v } = await verify(personId, caseId)
     const db = createAdminClient()
     const team = await teamBySlug(db, 'counseling-services')
-    await addTasks(db, caseId, personId, [{ title: 'Counseling referral', subtitle: 'Only if they agree', task_type: 'referral', team_id: team, due_on: addDays(todayISO(), 3) }], true, v.userId)
-    return done(personId, 'Referred to Counseling Services.')
+    const added = await addTasks(db, caseId, personId, [{ title: 'Counseling referral', subtitle: 'Only if they agree', task_type: 'referral', team_id: team, due_on: addDays(todayISO(), 3) }], true, v.userId)
+    return done(personId, 'Referred to Counseling Services.', taskUndo(added))
   } catch (e) {
     return fail(e)
   }
@@ -97,8 +101,9 @@ export async function snoozeCase(_: ActionState, fd: FormData): Promise<ActionSt
     const personId = uuid.parse(fd.get('personId'))
     const caseId = uuid.parse(fd.get('caseId'))
     const { sb } = await verify(personId, caseId)
+    const { data: before } = await sb.from('care_cases').select('snoozed_until').eq('id', caseId).single()
     await sb.from('care_cases').update({ snoozed_until: addDays(todayISO(), 3) }).eq('id', caseId)
-    return done(personId, 'Snoozed for 3 days.')
+    return done(personId, 'Snoozed for 3 days.', { kind: 'snooze', caseId, previous: before?.snoozed_until ?? null })
   } catch (e) {
     return fail(e)
   }
@@ -120,7 +125,8 @@ export async function checkInNextWeek(_: ActionState, fd: FormData): Promise<Act
       const { data: c } = await sb.from('care_cases').select('owner_team_id, sensitive').eq('id', caseId).single()
       const team = c?.owner_team_id ?? teamId
       if (!team) return { error: 'Choose a care leader first.' }
-      await addTasks(db, caseId, personId, [{ ...task, team_id: team }], c?.sensitive ?? false, v.userId)
+      const added = await addTasks(db, caseId, personId, [{ ...task, team_id: team }], c?.sensitive ?? false, v.userId)
+      return done(personId, 'Check-in set for one week from today.', taskUndo(added))
     } else {
       if (!teamId) return { error: 'Choose a care leader first.' }
       await openCase(db, {
@@ -149,6 +155,38 @@ const followUpSchema = z.object({
 
 const TASK_TITLES: Record<string, string> = {
   call: 'Phone call', text: 'Text', visit: 'Home visit', card: 'Card', coffee: 'Coffee', intake: 'Benevolence intake', referral: 'Referral',
+}
+
+const undoSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('tasks'), taskIds: z.array(uuid).min(1).max(20) }),
+  z.object({ kind: z.literal('snooze'), caseId: uuid, previous: z.iso.date().nullable() }),
+])
+
+/**
+ * Reverses a next-best-action step: removes tasks it added (only ones you created that nobody has
+ * worked yet) or puts a snooze back how it was.
+ */
+export async function undoNextAction(personId: string, input: Undo): Promise<ActionState> {
+  try {
+    const pid = uuid.parse(personId)
+    const undo = undoSchema.parse(input)
+    if (undo.kind === 'snooze') {
+      const { sb } = await verify(pid, undo.caseId)
+      await sb.from('care_cases').update({ snoozed_until: undo.previous }).eq('id', undo.caseId)
+      return done(pid, 'Undone. Back in the queue.')
+    }
+    const { v, sb } = await verify(pid)
+    // Read through RLS so only tasks this viewer can see are touched; staff can't delete tasks, so the admin client does.
+    const { data: tasks } = await sb.from('tasks').select('id, status, notified_at').in('id', undo.taskIds)
+      .eq('person_id', pid).eq('created_by', v.userId).in('status', ['scheduled', 'due'])
+    if (!tasks?.length) return { error: 'Nothing to undo. The task was already worked or removed.' }
+    const { error } = await createAdminClient().from('tasks').delete().in('id', tasks.map((t) => t.id))
+    if (error) throw error
+    const texted = tasks.some((t) => t.notified_at)
+    return done(pid, texted ? 'Undone. The leader was already texted about it, so let them know it’s off.' : 'Undone.')
+  } catch (e) {
+    return fail(e)
+  }
 }
 
 export async function assignFollowUp(_: ActionState, fd: FormData): Promise<ActionState> {

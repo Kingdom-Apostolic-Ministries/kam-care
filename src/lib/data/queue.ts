@@ -25,59 +25,84 @@ export type QueueRow = {
   dueOn: string | null
   lastTouchAt: string | null
   unassigned: boolean
+  snoozedUntil: string | null
+  closedAt: string | null
 }
 
-export type QueueFilter = 'all' | 'urgent' | 'mine' | 'sensitive' | 'unassigned'
+export type QueueFilter = 'all' | 'urgent' | 'mine' | 'sensitive' | 'unassigned' | 'snoozed' | 'done'
 
-/** Open care cases the viewer can see (RLS), ranked by urgency, then longest since last touch. */
+/** How far back the Done tab looks. */
+export const DONE_DAYS = 30
+
+type CaseRow = {
+  id: string; person_id: string; household_label: string | null; urgency: Urgency; sensitive: boolean; why_flagged: string
+  action_title: string; action_detail: string | null; action_channels: Channel[]; owner_team_id: string | null
+  due_on: string | null; snoozed_until: string | null; closed_at: string | null; person: unknown
+}
+
+function toRow(c: CaseRow, lastTouchAt: string | null, unassigned: boolean): QueueRow {
+  const p = c.person as { display_name: string; campus_id: string | null; phone: string | null; email: string | null; campus: { name: string } | null } | null
+  return {
+    caseId: c.id,
+    personId: c.person_id,
+    name: c.household_label ?? p?.display_name ?? 'Member',
+    campusId: p?.campus_id ?? null,
+    campusName: p?.campus?.name ?? null,
+    phone: p?.phone ?? null,
+    email: p?.email ?? null,
+    urgency: c.urgency,
+    sensitive: c.sensitive,
+    why: c.why_flagged,
+    actionTitle: c.action_title,
+    actionDetail: c.action_detail,
+    channels: c.action_channels,
+    ownerTeamId: c.owner_team_id,
+    dueOn: c.due_on,
+    lastTouchAt,
+    unassigned,
+    snoozedUntil: c.snoozed_until,
+    closedAt: c.closed_at,
+  }
+}
+
+const CASE_COLUMNS =
+  'id, person_id, household_label, urgency, sensitive, why_flagged, action_title, action_detail, action_channels, owner_team_id, due_on, snoozed_until, closed_at, person:people!care_cases_person_id_fkey(display_name, campus_id, phone, email, campus:campuses(name))'
+
+/**
+ * Care cases the viewer can see (RLS): open ones ranked by urgency, then longest since last touch;
+ * snoozed ones (soonest back first); and ones closed in the last DONE_DAYS days (newest first).
+ */
 export async function loadQueue(sb: Sb, campus: string | null, teamIds: string[]) {
   const today = todayISO()
-  const { data: cases } = await sb
-    .from('care_cases')
-    .select(
-      'id, person_id, household_label, urgency, sensitive, why_flagged, action_title, action_detail, action_channels, owner_team_id, due_on, snoozed_until, person:people!care_cases_person_id_fkey(display_name, campus_id, phone, email, campus:campuses(name))',
-    )
-    .eq('status', 'open')
-  const personIds = [...new Set((cases ?? []).map((c) => c.person_id))]
-  const caseIds = (cases ?? []).map((c) => c.id)
+  const doneSince = new Date(Date.now() - DONE_DAYS * 86_400_000).toISOString()
+  const [{ data: open }, { data: closed }] = await Promise.all([
+    sb.from('care_cases').select(CASE_COLUMNS).eq('status', 'open'),
+    sb.from('care_cases').select(CASE_COLUMNS).eq('status', 'closed').gte('closed_at', doneSince).order('closed_at', { ascending: false }).limit(500),
+  ])
+  const cases = (open ?? []) as unknown as CaseRow[]
+  const personIds = [...new Set(cases.map((c) => c.person_id))]
+  const caseIds = cases.map((c) => c.id)
   const [{ data: care }, { data: openTasks }] = await Promise.all([
     personIds.length ? sb.from('person_care').select('person_id, last_touch_at').in('person_id', personIds) : Promise.resolve({ data: [] as { person_id: string; last_touch_at: string | null }[] }),
     caseIds.length ? sb.from('tasks').select('case_id, assignee_team_id').in('case_id', caseIds).in('status', ['scheduled', 'due']) : Promise.resolve({ data: [] as { case_id: string | null; assignee_team_id: string | null }[] }),
   ])
   const lastTouch = new Map((care ?? []).map((c) => [c.person_id, c.last_touch_at]))
   const unassigned = new Set((openTasks ?? []).filter((t) => !t.assignee_team_id).map((t) => t.case_id))
+  const inCampus = (r: QueueRow) => !campus || r.campusId === campus
+  const isSnoozed = (c: CaseRow) => !!c.snoozed_until && c.snoozed_until > today
 
-  const rows: QueueRow[] = (cases ?? [])
-    .filter((c) => !c.snoozed_until || c.snoozed_until <= today)
-    .map((c) => {
-      const p = c.person as unknown as { display_name: string; campus_id: string | null; phone: string | null; email: string | null; campus: { name: string } | null } | null
-      return {
-        caseId: c.id,
-        personId: c.person_id,
-        name: c.household_label ?? p?.display_name ?? 'Member',
-        campusId: p?.campus_id ?? null,
-        campusName: p?.campus?.name ?? null,
-        phone: p?.phone ?? null,
-        email: p?.email ?? null,
-        urgency: c.urgency,
-        sensitive: c.sensitive,
-        why: c.why_flagged,
-        actionTitle: c.action_title,
-        actionDetail: c.action_detail,
-        channels: c.action_channels,
-        ownerTeamId: c.owner_team_id,
-        dueOn: c.due_on,
-        lastTouchAt: lastTouch.get(c.person_id) ?? null,
-        unassigned: unassigned.has(c.id) || !c.owner_team_id,
-      }
-    })
-    .filter((r) => !campus || r.campusId === campus)
+  const all = cases.map((c) => toRow(c, lastTouch.get(c.person_id) ?? null, unassigned.has(c.id) || !c.owner_team_id)).filter(inCampus)
+  const rows = all
+    .filter((r) => !r.snoozedUntil || r.snoozedUntil <= today)
     .sort((a, b) => {
       const u = URGENCY_RANK[b.urgency] - URGENCY_RANK[a.urgency]
       if (u) return u
       // Longest since last touch first; never touched counts as longest.
       return (a.lastTouchAt ?? '').localeCompare(b.lastTouchAt ?? '')
     })
+  const snoozed = cases.filter(isSnoozed).map((c) => toRow(c, lastTouch.get(c.person_id) ?? null, false)).filter(inCampus)
+    .sort((a, b) => (a.snoozedUntil ?? '').localeCompare(b.snoozedUntil ?? ''))
+  const done = ((closed ?? []) as unknown as CaseRow[]).map((c) => toRow(c, null, false)).filter(inCampus)
 
   const counts: Record<QueueFilter, number> = {
     all: rows.length,
@@ -85,12 +110,17 @@ export async function loadQueue(sb: Sb, campus: string | null, teamIds: string[]
     mine: rows.filter((r) => r.ownerTeamId && teamIds.includes(r.ownerTeamId)).length,
     sensitive: rows.filter((r) => r.sensitive).length,
     unassigned: rows.filter((r) => r.unassigned).length,
+    snoozed: snoozed.length,
+    done: done.length,
   }
-  return { rows, counts }
+  return { rows, snoozed, done, counts }
 }
 
-export function applyFilter(rows: QueueRow[], filter: QueueFilter, teamIds: string[]) {
+export function applyFilter(queue: { rows: QueueRow[]; snoozed: QueueRow[]; done: QueueRow[] }, filter: QueueFilter, teamIds: string[]) {
+  const rows = queue.rows
   switch (filter) {
+    case 'snoozed': return queue.snoozed
+    case 'done': return queue.done
     case 'urgent': return rows.filter((r) => r.urgency === 'urgent')
     case 'mine': return rows.filter((r) => r.ownerTeamId && teamIds.includes(r.ownerTeamId))
     case 'sensitive': return rows.filter((r) => r.sensitive)
