@@ -5,6 +5,7 @@ import type { AppRole } from '@/lib/types'
 import { addDays, daysBetween, todayISO } from '@/lib/dates'
 import { env } from '@/lib/env'
 import { isOneChurchConfigured, ocPaginate, ocRequest } from './client'
+import { ownAlternateEmails } from './emails'
 import type {
   OcAttendance, OcBirthday, OcConnection, OcContribution, OcFormEntry, OcGroupMembership, OcPerson, WebhookEvent,
 } from './types'
@@ -117,10 +118,14 @@ export async function upsertPerson(db: Db, p: OcPerson): Promise<string | null> 
       if (manual?.length === 1) await db.from('people').update({ oc_person_id: p.id }).eq('id', manual[0].id)
     }
   }
+  // Only the full record carries every email; the people list has just the primary,
+  // so alternates are written when present and otherwise left as they were.
+  const altEmails = ownAlternateEmails(p)
   const { data, error } = await db
     .from('people')
     .upsert(
       {
+        ...(altEmails ? { alt_emails: altEmails } : {}),
         oc_person_id: p.id,
         household_id: householdId,
         title: p.title || null,
