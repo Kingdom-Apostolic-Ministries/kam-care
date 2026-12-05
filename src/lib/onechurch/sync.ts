@@ -182,6 +182,8 @@ export async function syncRolesForPerson(db: Db, personId: string, ocPersonId: n
     if (rank[m.role] > rank[role]) role = m.role
     admin ||= m.grants_admin
   }
+  // The admin flag only counts for staff and pastors (see is_app_admin()).
+  if (rank[role] < rank.staff) admin = false
   for (const prof of profiles ?? []) {
     if (prof.role_source === 'manual') continue
     await db.from('profiles').update({ role, is_admin: admin, last_role_sync_at: new Date().toISOString() }).eq('user_id', prof.user_id)

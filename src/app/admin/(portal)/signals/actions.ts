@@ -25,7 +25,8 @@ export async function saveRoleMapping(formData: FormData) {
     oc_group_id: v.ocGroupId,
     group_name: v.groupName,
     role: v.role,
-    grants_admin: v.grantsAdmin === 'on',
+    // Admin only counts with a staff or pastor role (database constraint role_mappings_admin_needs_staff).
+    grants_admin: v.grantsAdmin === 'on' && (v.role === 'staff' || v.role === 'pastor'),
   })
   if (error) throw error
 
