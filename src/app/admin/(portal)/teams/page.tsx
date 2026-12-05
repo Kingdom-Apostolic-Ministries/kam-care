@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { suggestTeam } from '@/lib/care/engine'
 import { fmtShort, todayISO } from '@/lib/dates'
-import { Bar, buttonClass, Card, CardHeader, cx, inputClass } from '@/components/ui'
+import { Bar, buttonClass, Card, CardHeader, cx, inputClass, Pill } from '@/components/ui'
+import { ACCESS_LABEL, loadTeamMembers, type Member } from './access'
 import { AddLeader } from './add-leader'
 import { RemoveLeader } from './remove-leader'
 import { assignTask, updateCapacity } from './actions'
@@ -35,7 +36,7 @@ export default async function TeamsPage() {
   const today = todayISO()
 
   const [{ data: teams }, { data: workload }, { data: unassigned }] = await Promise.all([
-    supabase.from('care_teams').select('id, name, subtitle, kind, campus_id, weekly_capacity, gifted_for').eq('active', true).order('name'),
+    supabase.from('care_teams').select('id, name, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for').eq('active', true).order('name'),
     // Counts only, across every task (including pastors-only ones), so capacity is accurate.
     admin.from('tasks').select('assignee_team_id, due_on').in('status', ['scheduled', 'due']).not('assignee_team_id', 'is', null),
     supabase
@@ -54,6 +55,11 @@ export default async function TeamsPage() {
     if (t.due_on < today) overdue.set(t.assignee_team_id!, (overdue.get(t.assignee_team_id!) ?? 0) + 1)
   }
   const teamName = new Map((teams ?? []).map((t) => [t.id, t]))
+
+  // Who is behind each entry, and whether they can actually see the tasks given to it.
+  const members = await loadTeamMembers(admin, teams ?? [])
+  const readyCount = (id: string) => (members.get(id) ?? []).filter((m) => m.access === 'ready').length
+  const hiddenTasks = (teams ?? []).reduce((sum, t) => sum + (readyCount(t.id) === 0 ? (open.get(t.id) ?? 0) : 0), 0)
 
   const suggestions = await Promise.all(
     (unassigned ?? []).map(async (task) => {
@@ -87,11 +93,17 @@ export default async function TeamsPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <Card className="overflow-hidden">
           <CardHeader title="Leaders & workload" right={<p className="text-xs text-ink-muted">Capacity = open tasks vs. the weekly limit each leader set</p>} />
+          {hiddenTasks > 0 && (
+            <p className="mx-5 mb-4 rounded-lg bg-urgent-bg p-3 text-sm text-urgent" role="status">
+              <strong>{hiddenTasks} open {hiddenTasks === 1 ? 'task is' : 'tasks are'} with leaders who can’t see them.</strong>{' '}
+              Give them the care leader role (the Care Team group in OneChurch) and ask them to sign in, or add members to the empty teams.
+            </p>
+          )}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[880px] text-sm">
               <thead className="bg-canvas text-left text-xs tracking-wider text-ink-muted uppercase">
                 <tr>
-                  {['Leader', 'Campus', 'Open', 'Overdue', 'Capacity', 'Gifted for'].map((h) => <th key={h} scope="col" className="px-5 py-3 font-medium">{h}</th>)}
+                  {['Leader', 'Can sign in', 'Campus', 'Open', 'Overdue', 'Capacity', 'Gifted for'].map((h) => <th key={h} scope="col" className="px-5 py-3 font-medium">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -105,8 +117,12 @@ export default async function TeamsPage() {
                       <th scope="row" className="px-5 py-3.5 text-left">
                         <span className="block font-semibold">{t.name}</span>
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
+                        {t.kind === 'team' && <TeamMembers members={members.get(t.id) ?? []} />}
                         <RemoveLeader teamId={t.id} name={t.name} openTasks={n} />
                       </th>
+                      <td className="px-5 py-3.5">
+                        <AccessCell kind={t.kind} members={members.get(t.id) ?? []} openTasks={n} />
+                      </td>
                       <td className="px-5 py-3.5">{t.campus_id ? CAMPUS[t.campus_id] : 'All'}</td>
                       <td className="px-5 py-3.5 tabular-nums">{n}</td>
                       <td className={cx('px-5 py-3.5 tabular-nums', late > 0 && 'font-semibold text-urgent')}>{late}</td>
@@ -182,5 +198,44 @@ export default async function TeamsPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** A team's members, with anyone who can't see the team's tasks marked. */
+function TeamMembers({ members }: { members: Member[] }) {
+  if (members.length === 0) return <span className="mt-1.5 block text-xs font-normal text-urgent">No members yet</span>
+  return (
+    <ul className="mt-1.5 space-y-0.5 text-xs font-normal">
+      {members.map((m) => (
+        <li key={m.personId}>
+          {m.name}
+          {m.access !== 'ready' && <span className="text-high"> · {ACCESS_LABEL[m.access].toLowerCase()}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Can the people behind this entry open the leader page and see its tasks? */
+function AccessCell({ kind, members, openTasks }: { kind: string; members: Member[]; openTasks: number }) {
+  const ready = members.filter((m) => m.access === 'ready').length
+  const unseen = ready === 0 && openTasks > 0
+  let label: string
+  let tone: 'ok' | 'warn' | 'bad'
+  if (kind === 'team') {
+    label = members.length === 0 ? 'No members' : `${ready} of ${members.length}`
+    tone = members.length > 0 && ready === members.length ? 'ok' : ready > 0 ? 'warn' : 'bad'
+  } else if (members.length === 0) {
+    label = 'Not linked'
+    tone = 'bad'
+  } else {
+    label = ACCESS_LABEL[members[0].access]
+    tone = members[0].access === 'ready' ? 'ok' : 'warn'
+  }
+  return (
+    <>
+      <Pill tone={unseen ? 'bad' : tone} className="whitespace-nowrap">{label}</Pill>
+      {unseen && <span className="mt-1 block text-xs font-medium whitespace-nowrap text-urgent">{openTasks} {openTasks === 1 ? 'task' : 'tasks'} unseen</span>}
+    </>
   )
 }
