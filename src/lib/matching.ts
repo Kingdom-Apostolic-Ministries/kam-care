@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isOneChurchConfigured, ocRequest } from '@/lib/onechurch/client'
 import type { OcPerson, Paged } from '@/lib/onechurch/types'
+import { hasOwnEmail } from '@/lib/onechurch/emails'
 import { syncRolesForPerson, upsertPerson } from '@/lib/onechurch/sync'
 import { applyGrantedRole } from '@/lib/accounts'
 
@@ -61,14 +62,29 @@ export async function matchUserToPerson(user: User) {
 
 async function findBy(field: 'email' | 'phone', value: string): Promise<string[]> {
   const db = createAdminClient()
-  const q = db.from('people').select('id').eq('archived', false).eq('deceased', false)
-  const { data } = field === 'email' ? await q.ilike('email', value) : await q.eq('phone', value)
-  if (data?.length) return data.map((d) => d.id)
+  const people = () => db.from('people').select('id').eq('archived', false).eq('deceased', false)
+  if (field === 'phone') {
+    const { data } = await people().eq('phone', value)
+    if (data?.length) return data.map((d) => d.id)
+  } else {
+    // The primary email, then the person's other own emails from OneChurch.
+    const { data: primary } = await people().ilike('email', value)
+    if (primary?.length) return primary.map((d) => d.id)
+    const { data: alternate } = await people().contains('alt_emails', [value])
+    if (alternate?.length) return alternate.map((d) => d.id)
+  }
   // Not synced yet (e.g. created in OneChurch minutes ago): ask OneChurch directly.
   if (!isOneChurchConfigured()) return []
   const page = await ocRequest<Paged<OcPerson>>('/people', { query: { [field]: value, archived: false, limit: 5 } })
   const ids: string[] = []
-  for (const p of page.data ?? []) {
+  for (const listed of page.data ?? []) {
+    let p: OcPerson = listed
+    if (field === 'email' && !hasOwnEmail(listed, value)) {
+      // OneChurch's search is "contains" and includes family emails, and the list only shows the
+      // primary. Open the full record and keep the person only if this is exactly one of their own.
+      p = await ocRequest<OcPerson>(`/people/${listed.id}`)
+      if (!hasOwnEmail(p, value)) continue
+    }
     const id = await upsertPerson(db, p)
     if (id) ids.push(id)
   }

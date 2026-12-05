@@ -8,13 +8,23 @@ export type Paged<T> = { total: number; limit: number; skip: number; max: number
 
 export type OcBirthday = { month?: number | null; day?: number | null; year?: number | null; date?: string | null } | null
 
+/** One email address or phone number on a person (CommunicationMediumDetails). */
+export type OcCommunicationMedium = {
+  id?: number
+  value?: string | null
+  primary?: boolean
+  type?: StringKeyPair | null
+  family?: boolean                   // belongs to the household, not this person
+}
+
 export type OcPerson = {
   id: number
   title?: string | null
   first?: string | null
   last?: string | null
   nickname?: string | null
-  email?: string | null
+  email?: string | null              // primary email
+  emails?: OcCommunicationMedium[] | null  // every email (PersonDetails only, not the people list)
   phone?: string | null
   location?: KeyPair | null          // primary campus (PersonDetails)
   campus?: KeyPair | null            // primary campus (ListedPersonReport)
