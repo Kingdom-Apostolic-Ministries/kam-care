@@ -191,7 +191,7 @@ export default async function SignalsPage({ searchParams }: { searchParams: Prom
                 <option value="member">Member</option>
               </select>
             </label>
-            <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-4" /> Admin</label>
+            <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-4" /> Admin <span className="text-ink-muted">(staff or pastor only)</span></label>
             <button className={buttonClass('primary')}>Save mapping</button>
           </form>
           </details>
@@ -243,7 +243,7 @@ async function GroupFinder({ query }: { query: string }) {
                   <option value="pastor">Pastor</option>
                 </select>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="createTeam" defaultChecked className="size-4" /> Also make it a care team</label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-4" /> Admin</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-4" /> Admin <span className="text-ink-muted">(staff or pastor only)</span></label>
                 <button className={buttonClass('primary', 'sm')}>Map group</button>
               </form>
             </li>
