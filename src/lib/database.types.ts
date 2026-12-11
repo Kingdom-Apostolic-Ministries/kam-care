@@ -739,34 +739,7 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "can_see_case":
-{ Args: { "p_sensitive": boolean,"p_vis": Database["public"]['Enums']["sensitive_visibility"] }; Returns: boolean
-                           },
-"can_see_case_id":
-{ Args: { "p_case": string }; Returns: boolean
-                           },
-"current_app_role":
-{ Args: Record<PropertyKey, never>; Returns: Database["public"]['Enums']["app_role"]
-                           },
-"current_person_id":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
-"is_app_admin":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"is_care_role":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"is_care_staff":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"is_pastor":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"leader_can_see_person":
-{ Args: { "p": string }; Returns: boolean
-                           },
-"leader_find_people":
+            "leader_find_people":
 { Args: { "q": string }; Returns: {
               "campus": string,"display_name": string,"id": string
             }[]
