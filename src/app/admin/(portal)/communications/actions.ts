@@ -31,14 +31,23 @@ async function builtInIds(db: Db, key: keyof typeof BUILT_IN): Promise<string[]>
   return (data ?? []).map((p) => p.person_id!)
 }
 
-export async function searchPeople(q: string): Promise<PersonHit[]> {
+const SEARCH_LIMIT = 12
+
+export async function searchPeople(q: string): Promise<{ people: PersonHit[]; more: boolean }> {
   await assertStaff()
   const filters = q.trim().length < 2 ? null : personSearchFilters(q)
-  if (!filters) return []
+  if (!filters) return { people: [], more: false }
   let query = createAdminClient().from('people').select('id, display_name, email, phone').eq('archived', false).eq('deceased', false)
   for (const f of filters) query = query.or(f)
-  const { data } = await query.order('last_name').order('first_name').limit(12)
-  return (data ?? []).map((p) => ({ id: p.id, name: p.display_name ?? '', detail: p.email ?? p.phone ?? 'No contact on file' }))
+  const { data, error } = await query.order('last_name').order('first_name').limit(SEARCH_LIMIT + 1)
+  if (error) {
+    console.error('[people search]', error)
+    throw new Error('People search failed')
+  }
+  return {
+    people: data.slice(0, SEARCH_LIMIT).map((p) => ({ id: p.id, name: p.display_name ?? '', detail: p.email ?? p.phone ?? 'No contact on file' })),
+    more: data.length > SEARCH_LIMIT,
+  }
 }
 
 const SendSchema = z.object({

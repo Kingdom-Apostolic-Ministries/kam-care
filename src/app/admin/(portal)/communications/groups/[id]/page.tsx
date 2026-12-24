@@ -33,7 +33,8 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
       />
 
       <Card>
-        <CardHeader title="People" right={<AddMember groupId={group.id} />} />
+        <CardHeader title="People" />
+        <AddMember groupId={group.id} memberIds={people.map((p) => p.id)} />
         {people.length ? (
           <ul className="divide-y divide-line border-t border-line text-sm">
             {people.map((p) => (

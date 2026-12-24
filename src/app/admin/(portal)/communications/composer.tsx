@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { X } from 'lucide-react'
 import { Button, Field, cx, inputClass } from '@/components/ui'
 import { BUILT_IN_AUDIENCES, type BuiltInAudience } from '@/lib/audiences'
@@ -60,7 +60,7 @@ export function Composer({ groups, initialPeople }: { groups: Group[]; initialPe
           ))}
         </div>
         <div className="mt-3">
-          <PersonPicker onPick={(p) => setPeople((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]))} />
+          <PersonPicker addedIds={people.map((p) => p.id)} onPick={(p) => setPeople((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]))} />
           {!!people.length && (
             <div className="mt-2 flex flex-wrap gap-2">
               {people.map((p) => (
@@ -132,43 +132,63 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   )
 }
 
-export function PersonPicker({ onPick, placeholder = 'Add a person by name or email' }: { onPick: (p: PersonHit) => void; placeholder?: string }) {
+type Search = { q: string; people: PersonHit[]; more: boolean; failed?: boolean }
+
+/** Search box that adds people one at a time. Always says what happened: searching, no match, or failed. */
+export function PersonPicker({ onPick, placeholder = 'Search people to add', addedIds = [] }: { onPick: (p: PersonHit) => void; placeholder?: string; addedIds?: string[] }) {
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<PersonHit[]>([])
+  const [result, setResult] = useState<Search | null>(null)
   const [open, setOpen] = useState(false)
-  const seq = useRef(0)
+  const term = q.trim()
 
   useEffect(() => {
-    if (q.trim().length < 2) return
-    const n = ++seq.current
+    if (term.length < 2) return
+    let stale = false
     const t = setTimeout(async () => {
-      const res = await searchPeople(q).catch(() => [])
-      if (n === seq.current) setHits(res)
+      const res: Search = await searchPeople(term).then((r) => ({ q: term, ...r }), () => ({ q: term, people: [], more: false, failed: true }))
+      if (!stale) setResult(res)
     }, 200)
-    return () => clearTimeout(t)
-  }, [q])
+    return () => { stale = true; clearTimeout(t) }
+  }, [term])
+
+  const current = result?.q === term ? result : null
+  const note = !current ? 'Searching…'
+    : current.failed ? 'Search didn’t work. Refresh the page and try again.'
+      : !current.people.length ? `No one found for “${term}”. Try part of their first or last name.`
+        : current.more ? 'More people match. Keep typing to narrow it down.' : null
 
   return (
     <div className="relative max-w-md">
       <input
+        type="search"
         value={q}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); if (e.target.value.trim().length < 2) setHits([]) }}
+        onChange={(e) => { setQ(e.target.value); setOpen(true) }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         className={inputClass}
         placeholder={placeholder}
         aria-label={placeholder}
+        // Browser and password manager suggestions would cover the results.
+        autoComplete="off"
+        data-1p-ignore
+        data-lpignore="true"
       />
-      {open && hits.length > 0 && (
-        <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-line bg-white shadow-lg">
-          {hits.map((h) => (
-            <li key={h.id}>
-              <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-canvas" onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(h); setQ(''); setHits([]) }}>
-                <b>{h.name}</b> <span className="text-ink-muted">{h.detail}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {open && term.length >= 2 && (
+        <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-line bg-white shadow-lg">
+          <ul>
+            {current?.people.map((h) => {
+              const added = addedIds.includes(h.id)
+              return (
+                <li key={h.id}>
+                  <button type="button" disabled={added} className="block w-full px-3 py-2 text-left text-sm break-words hover:bg-canvas disabled:opacity-60" onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(h); setQ('') }}>
+                    <b>{h.name}</b> <span className="text-ink-muted">{added ? 'Already added' : h.detail}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {note && <p role={current?.failed ? 'alert' : 'status'} className={cx('px-3 py-2 text-sm', current?.failed ? 'text-urgent' : 'text-ink-muted')}>{note}</p>}
+        </div>
       )}
     </div>
   )
