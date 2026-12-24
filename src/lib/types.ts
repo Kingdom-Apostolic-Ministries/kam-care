@@ -27,6 +27,10 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   text: 'Text', call: 'Call', visit: 'Visit', email: 'Email', app: 'App message', card: 'Card',
 }
 
+export const ROLE_LABELS: Record<AppRole, string> = { member: 'Member', care_leader: 'Care leader', staff: 'Staff', pastor: 'Pastor' }
+
+export const CAMPUS_LABELS: Record<string, string> = { indianapolis: 'Indianapolis', detroit: 'Detroit', atlanta: 'Atlanta', global: 'Global' }
+
 export const SENSITIVE_REASONS = [
   'Health', 'Employment and finances', 'Family conflict', 'Addiction', 'Legal', 'Abuse', 'Bereavement', 'Giving pattern',
 ] as const

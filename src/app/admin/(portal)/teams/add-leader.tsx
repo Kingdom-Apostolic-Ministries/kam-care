@@ -14,11 +14,11 @@ export function AddLeader() {
       <form action={action} className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6 shadow-xl">
         <div>
           <h2 id="add-leader-title" className="font-serif text-xl font-semibold">Add a leader or team</h2>
-          <p className="mt-1 text-sm text-ink-muted">Leaders must be a named person in OneChurch. Their sign-in role comes from their OneChurch groups.</p>
+          <p className="mt-1 text-sm text-ink-muted">Leaders must be a named person in OneChurch. Their KAM Care access comes from their OneChurch groups; use Edit to change it.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" className="sm:col-span-2"><input name="name" required className={inputClass} placeholder="Sis. A. Jordan or Care Team West" /></Field>
-          <Field label="Role line"><input name="subtitle" className={inputClass} placeholder="Care minister" /></Field>
+          <Field label="Title"><input name="subtitle" className={inputClass} placeholder="Care minister" /></Field>
           <Field label="Kind">
             <select name="kind" className={inputClass} defaultValue="person">
               <option value="person">One leader</option>

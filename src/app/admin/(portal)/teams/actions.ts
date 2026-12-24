@@ -5,6 +5,7 @@ import { assertStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifyTaskAssigned } from '@/lib/care/engine'
+import { getAccess, setAccess } from '@/lib/accounts'
 
 export type FormState = { ok?: boolean; error?: string; message?: string }
 
@@ -24,16 +25,6 @@ export async function assignTask(formData: FormData) {
   revalidatePath('/admin')
 }
 
-export async function updateCapacity(formData: FormData) {
-  await assertStaff()
-  const id = uuid.parse(formData.get('teamId'))
-  const capacity = z.coerce.number().int().min(1).max(200).parse(formData.get('capacity'))
-  const supabase = await createClient()
-  const { error } = await supabase.from('care_teams').update({ weekly_capacity: capacity }).eq('id', id)
-  if (error) throw error
-  revalidatePath('/admin/teams')
-}
-
 const TeamSchema = z.object({
   name: z.string().trim().min(2).max(80),
   subtitle: z.string().trim().max(80).optional(),
@@ -44,6 +35,8 @@ const TeamSchema = z.object({
   ocGroupId: z.union([z.literal(''), z.coerce.number().int().positive()]).optional(),
   email: z.union([z.literal(''), z.string().trim().email()]).optional(),
 })
+
+const splitGifts = (s: string) => s.split(',').map((g) => g.trim()).filter(Boolean)
 
 function slugify(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
@@ -76,7 +69,7 @@ export async function createTeam(_prev: FormState, formData: FormData): Promise<
     person_id: v.kind === 'person' ? personId : null,
     campus_id: v.campus === 'all' ? null : v.campus,
     weekly_capacity: v.capacity,
-    gifted_for: (v.gifted ?? '').split(',').map((g) => g.trim()).filter(Boolean),
+    gifted_for: splitGifts(v.gifted ?? ''),
     oc_group_id: typeof v.ocGroupId === 'number' ? v.ocGroupId : null,
   }).select('id').single()
   if (error) return { error: error.message }
@@ -85,6 +78,85 @@ export async function createTeam(_prev: FormState, formData: FormData): Promise<
   if (v.kind === 'team' && personId) await supabase.from('care_team_members').insert({ team_id: team.id, person_id: personId })
   revalidatePath('/admin/teams')
   return { ok: true, message: `${v.name} added.` }
+}
+
+const role = z.enum(['member', 'care_leader', 'staff', 'pastor'])
+// Both missing when the viewer can't change this person's access.
+const AccessSchema = z.object({ access: role.optional(), accessWas: role.optional() })
+const DetailsSchema = TeamSchema.pick({ name: true, campus: true, capacity: true }).extend({
+  subtitle: z.string().trim().max(80),
+  gifted: z.string().trim().max(200),
+})
+
+const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
+
+/**
+ * Edits a leader or team from Care teams or their member page: their care team details and, if it
+ * was changed, their KAM Care access. Someone with access but no care team entry is sent as a
+ * personId with no teamId, and only their access is edited.
+ */
+export async function updateLeader(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const viewer = await assertStaff()
+    const fields = Object.fromEntries(formData)
+    const parsedAccess = AccessSchema.safeParse(fields)
+    if (!parsedAccess.success) return { error: issues(parsedAccess.error) }
+    const { access, accessWas } = parsedAccess.data
+
+    // User-scoped client: RLS decides whether this viewer may see and change the record.
+    const supabase = await createClient()
+    let personId: string | null
+    let saveDetails: (() => Promise<boolean>) | null = null
+    if (fields.teamId) {
+      const teamId = uuid.parse(fields.teamId)
+      const parsed = DetailsSchema.safeParse(fields)
+      if (!parsed.success) return { error: issues(parsed.error) }
+      const v = parsed.data
+      const { data: team, error } = await supabase.from('care_teams').select('kind, person_id').eq('id', teamId).eq('active', true).maybeSingle()
+      if (error) throw error
+      if (!team) return { error: 'Leader not found.' }
+      personId = team.kind === 'person' ? team.person_id : null
+      saveDetails = async () => {
+        const { data, error } = await supabase.from('care_teams').update({
+          name: v.name,
+          subtitle: v.subtitle || null,
+          campus_id: v.campus === 'all' ? null : v.campus,
+          weekly_capacity: v.capacity,
+          gifted_for: splitGifts(v.gifted),
+        }).eq('id', teamId).eq('active', true).select('id').maybeSingle()
+        if (error) throw error
+        return !!data
+      }
+    } else {
+      const { data: person, error } = await supabase.from('people').select('id').eq('id', uuid.parse(fields.personId)).maybeSingle()
+      if (error) throw error
+      if (!person) return { error: 'Member not found.' }
+      personId = person.id
+    }
+
+    // Check access before saving anything, so a refusal leaves the details alone too.
+    const changesAccess = !!access && access !== accessWas
+    if (changesAccess) {
+      if (!personId) return { error: 'This entry isn’t linked to a person, so it has no access to change.' }
+      if (personId === viewer.personId) return { error: 'You can’t change your own access. Ask another pastor.' }
+      const current = (await getAccess([personId])).get(personId)
+      if (!current) return { error: 'Their record wasn’t found.' }
+      if (current.role !== accessWas) return { error: 'Their access changed since you opened this page. Refresh and try again.' }
+      const elevated = (r: string) => r === 'staff' || r === 'pastor'
+      if (viewer.role !== 'pastor' && (elevated(access) || elevated(current.role) || current.isAdmin)) {
+        return { error: 'Only pastors can grant or remove staff or pastor access.' }
+      }
+    }
+
+    if (saveDetails && !(await saveDetails())) return { error: 'Leader not found.' }
+    if (changesAccess) await setAccess(personId!, access)
+    revalidatePath('/admin/teams')
+    revalidatePath('/admin')
+    if (personId) revalidatePath(`/admin/members/${personId}`)
+    return { ok: true, message: 'Saved.' }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Something went wrong' }
+  }
 }
 
 /**
@@ -98,7 +170,7 @@ export async function removeTeam(_prev: FormState, formData: FormData): Promise<
     const id = uuid.parse(formData.get('teamId'))
     const supabase = await createClient()
     // User-scoped client: RLS confirms this viewer may change care teams.
-    const { data: team, error } = await supabase.from('care_teams').update({ active: false, oc_group_id: null }).eq('id', id).select('name').maybeSingle()
+    const { data: team, error } = await supabase.from('care_teams').update({ active: false, oc_group_id: null }).eq('id', id).select('name, person_id').maybeSingle()
     if (error) throw error
     if (!team) return { error: 'Leader not found.' }
 
@@ -114,6 +186,7 @@ export async function removeTeam(_prev: FormState, formData: FormData): Promise<
     if (failed?.error) throw failed.error
     revalidatePath('/admin/teams')
     revalidatePath('/admin')
+    if (team.person_id) revalidatePath(`/admin/members/${team.person_id}`)
     return { ok: true, message: `${team.name} removed. Their open tasks are now unassigned.` }
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Something went wrong' }

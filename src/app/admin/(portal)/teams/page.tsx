@@ -5,15 +5,16 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { suggestTeam } from '@/lib/care/engine'
 import { fmtShort, todayISO } from '@/lib/dates'
+import { CAMPUS_LABELS } from '@/lib/types'
 import { Bar, buttonClass, Card, CardHeader, cx, inputClass, Pill } from '@/components/ui'
 import { ACCESS_LABEL, loadTeamMembers, type Member } from './access'
 import { AddLeader } from './add-leader'
+import { EditLeader } from './edit-leader'
 import { RemoveLeader } from './remove-leader'
-import { assignTask, updateCapacity } from './actions'
+import { getAccess } from '@/lib/accounts'
+import { assignTask } from './actions'
 
 export const metadata: Metadata = { title: 'Care teams' }
-
-const CAMPUS: Record<string, string> = { indianapolis: 'Indianapolis', detroit: 'Detroit', atlanta: 'Atlanta', global: 'Global' }
 
 // Words in a task that hint at which gifts fit it.
 function tagsFor(title: string, type: string) {
@@ -30,7 +31,7 @@ function tagsFor(title: string, type: string) {
 }
 
 export default async function TeamsPage() {
-  await requireStaff()
+  const viewer = await requireStaff()
   const supabase = await createClient()
   const admin = createAdminClient()
   const today = todayISO()
@@ -47,6 +48,8 @@ export default async function TeamsPage() {
       .order('due_on')
       .limit(10),
   ])
+
+  const access = await getAccess((teams ?? []).flatMap((t) => (t.kind === 'person' && t.person_id ? [t.person_id] : [])))
 
   const open = new Map<string, number>()
   const overdue = new Map<string, number>()
@@ -71,7 +74,7 @@ export default async function TeamsPage() {
       const best = primary && !primaryOver ? { id: primary.id, name: primary.name } : await suggestTeam(admin, { campusId: person?.campus_id, tags })
       const team = best ? teamName.get(best.id) : undefined
       const why = [
-        person?.campus_id ? CAMPUS[person.campus_id] : null,
+        person?.campus_id ? CAMPUS_LABELS[person.campus_id] : null,
         tags[0] ?? null,
         primaryOver && primary ? `${primary.name} is over capacity` : team ? `${team.name} has room` : null,
       ].filter(Boolean).join(' · ')
@@ -92,11 +95,11 @@ export default async function TeamsPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <Card className="overflow-hidden">
-          <CardHeader title="Leaders & workload" right={<p className="text-xs text-ink-muted">Capacity = open tasks vs. the weekly limit each leader set</p>} />
+          <CardHeader title="Leaders & workload" right={<p className="text-xs text-ink-muted">Capacity = open tasks vs. their weekly limit</p>} />
           {hiddenTasks > 0 && (
             <p className="mx-5 mb-4 rounded-lg bg-urgent-bg p-3 text-sm text-urgent" role="status">
               <strong>{hiddenTasks} open {hiddenTasks === 1 ? 'task is' : 'tasks are'} with leaders who can’t see them.</strong>{' '}
-              Give them the care leader role (the Care Team group in OneChurch) and ask them to sign in, or add members to the empty teams.
+              Use Edit to give them care leader access and ask them to sign in, or add members to the empty teams.
             </p>
           )}
           <div className="overflow-x-auto">
@@ -115,27 +118,32 @@ export default async function TeamsPage() {
                   return (
                     <tr key={t.id} className="border-t border-line align-top">
                       <th scope="row" className="px-5 py-3.5 text-left">
-                        <span className="block font-semibold">{t.name}</span>
+                        {t.kind === 'person' && t.person_id
+                          ? <Link href={`/admin/members/${t.person_id}`} className="block font-semibold hover:underline">{t.name}</Link>
+                          : <span className="block font-semibold">{t.name}</span>}
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
                         {t.kind === 'team' && <TeamMembers members={members.get(t.id) ?? []} />}
-                        <RemoveLeader teamId={t.id} name={t.name} openTasks={n} />
+                        <div className="mt-1 flex items-baseline gap-3">
+                          <EditLeader
+                            team={t}
+                            personId={t.person_id}
+                            name={t.name}
+                            access={(t.person_id && access.get(t.person_id)) || null}
+                            isSelf={!!t.person_id && t.person_id === viewer.personId}
+                            viewerIsPastor={viewer.role === 'pastor'}
+                          />
+                          <RemoveLeader teamId={t.id} name={t.name} openTasks={n} />
+                        </div>
                       </th>
                       <td className="px-5 py-3.5">
                         <AccessCell kind={t.kind} members={members.get(t.id) ?? []} openTasks={n} />
                       </td>
-                      <td className="px-5 py-3.5">{t.campus_id ? CAMPUS[t.campus_id] : 'All'}</td>
+                      <td className="px-5 py-3.5">{t.campus_id ? CAMPUS_LABELS[t.campus_id] : 'All'}</td>
                       <td className="px-5 py-3.5 tabular-nums">{n}</td>
                       <td className={cx('px-5 py-3.5 tabular-nums', late > 0 && 'font-semibold text-urgent')}>{late}</td>
                       <td className="w-48 px-5 py-3.5">
                         <Bar value={n} max={t.weekly_capacity} tone={over ? 'red' : ratio >= 0.8 ? 'gold' : 'navy'} />
-                        <form action={updateCapacity} className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
-                          <input type="hidden" name="teamId" value={t.id} />
-                          <span>{n} of</span>
-                          <label className="sr-only" htmlFor={`cap-${t.id}`}>Weekly limit for {t.name}</label>
-                          <input id={`cap-${t.id}`} name="capacity" type="number" min={1} max={200} defaultValue={t.weekly_capacity} className="w-12 rounded border border-transparent px-1 py-0.5 hover:border-line focus:border-navy-700" />
-                          {over && <span>· over capacity</span>}
-                          <button className="ml-auto rounded px-1 text-navy-800 hover:underline">Save</button>
-                        </form>
+                        <p className="mt-1 text-xs text-ink-muted">{n} of {t.weekly_capacity}{over && ' · over capacity'}</p>
                       </td>
                       <td className="px-5 py-3.5 text-ink-muted">{t.gifted_for.join(', ')}</td>
                     </tr>

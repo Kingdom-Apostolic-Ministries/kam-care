@@ -18,7 +18,7 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
   const since12w = addDays(today, -84)
   const [
     { data: care }, { data: consent }, { data: cases }, { data: signals }, { data: touches }, { data: attendance },
-    { data: checkins }, { data: household }, { data: teams }, { data: notes },
+    { data: checkins }, { data: household }, { data: teams }, { data: notes }, { data: memberOf },
   ] = await Promise.all([
     sb.from('person_care').select('*, team:care_teams!person_care_primary_team_fk(id, name)').eq('person_id', personId).maybeSingle(),
     sb.from('consents').select('*').eq('person_id', personId).maybeSingle(),
@@ -30,10 +30,11 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
     person.household_id
       ? sb.from('people').select('id, display_name, family_position, member_since, birthday').eq('household_id', person.household_id).neq('id', personId)
       : Promise.resolve({ data: [] as { id: string; display_name: string; family_position: string | null; member_since: string | null; birthday: string | null }[] }),
-    sb.from('care_teams').select('id, name, slug, subtitle').eq('active', true).order('name'),
+    sb.from('care_teams').select('id, name, slug, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for').eq('active', true).order('name'),
     isPastor
       ? sb.from('pastoral_notes').select('id, body, created_at').eq('person_id', personId).order('created_at', { ascending: false }).limit(20)
       : Promise.resolve({ data: [] as { id: string; body: string; created_at: string }[] }),
+    sb.from('care_team_members').select('team_id').eq('person_id', personId),
   ])
 
   const openCase = cases?.[0] ?? null
@@ -54,7 +55,17 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
 
   const leadersOnOpenTasks = new Set((tasks ?? []).map((t) => t.assignee_team_id).filter(Boolean)).size
 
+  // Their own entries on Care teams, with open task counts across every task (as on that page).
+  const leads = (teams ?? []).filter((t) => t.kind === 'person' && t.person_id === personId)
+  const leaderEntries = await Promise.all(leads.map(async (team) => {
+    const { count } = await createAdminClient().from('tasks').select('id', { count: 'exact', head: true }).eq('assignee_team_id', team.id).in('status', ['scheduled', 'due'])
+    return { team, openTasks: count ?? 0 }
+  }))
+  const onTeams = (teams ?? []).filter((t) => t.kind === 'team' && memberOf?.some((m) => m.team_id === t.id)).map((t) => t.name)
+
   return {
+    leaderEntries,
+    onTeams,
     person: { ...person, campusName: (person.campus as { name: string } | null)?.name ?? null },
     care,
     primaryTeam: (care?.team as { id: string; name: string } | null) ?? null,

@@ -241,6 +241,25 @@ export async function changeAccess(_: ActionState, fd: FormData): Promise<Action
   }
 }
 
+/** Sets or clears the leader this member's follow-up goes to by default. */
+export async function setPrimaryLeader(_: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const personId = uuid.parse(fd.get('personId'))
+    const teamId = optionalUuid.parse(fd.get('teamId')) ?? null
+    const { sb } = await verify(personId)
+    if (teamId) {
+      const { data: team } = await sb.from('care_teams').select('id').eq('id', teamId).eq('active', true).maybeSingle()
+      if (!team) return { error: 'That leader is no longer on Care teams.' }
+    }
+    const { error } = await createAdminClient().from('person_care').upsert({ person_id: personId, primary_team_id: teamId }, { onConflict: 'person_id' })
+    if (error) throw error
+    revalidatePath('/admin/teams')
+    return done(personId, 'Saved.')
+  } catch (e) {
+    return fail(e)
+  }
+}
+
 export async function addPastoralNote(_: ActionState, fd: FormData): Promise<ActionState> {
   try {
     const personId = uuid.parse(fd.get('personId'))

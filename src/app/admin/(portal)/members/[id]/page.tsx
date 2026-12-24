@@ -8,10 +8,12 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadMember, recentWeekdays } from '@/lib/data/member'
 import { addDays, daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
-import { CHANNEL_LABELS, CHECKIN_LABELS } from '@/lib/types'
+import { CAMPUS_LABELS, CHANNEL_LABELS, CHECKIN_LABELS, ROLE_LABELS } from '@/lib/types'
 import { Card, CardHeader, Empty, Initials, PastorsOnly, Pill, buttonClass, cx } from '@/components/ui'
-import { getLoginStatus } from '@/lib/accounts'
-import { ActivityFeed, AssignFollowUp, ChangeAccess, CheckInNextWeek, DeleteMember, FlagForCare, NextActionComposer, PastoralNoteForm, SignInAccess, TextComposer, type ActivityItem } from './member-client'
+import { getAccess, getLoginStatus } from '@/lib/accounts'
+import { EditLeader } from '../../teams/edit-leader'
+import { RemoveLeader } from '../../teams/remove-leader'
+import { ActivityFeed, AssignFollowUp, ChangeAccess, CheckInNextWeek, DeleteMember, FlagForCare, NextActionComposer, PastoralNoteForm, PrimaryLeader, SignInAccess, TextComposer, type ActivityItem } from './member-client'
 
 export const metadata: Metadata = { title: 'Member' }
 
@@ -29,7 +31,10 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
   const { person, care, consent, openCase: c } = m
   const today = todayISO()
-  const login = await getLoginStatus(person.id, person.email)
+  const [login, accessMap] = await Promise.all([getLoginStatus(person.id, person.email), getAccess([person.id])])
+  const access = accessMap.get(person.id) ?? null
+  const isLeader = m.leaderEntries.length > 0 || m.onTeams.length > 0 || (!!access && access.role !== 'member')
+  const editProps = { personId: person.id, access, isSelf: viewer.personId === person.id, viewerIsPastor: viewer.role === 'pastor' }
 
   // Every view of a sensitive matter is logged. RLS already confirmed this viewer can see the case.
   if (c?.sensitive) {
@@ -128,7 +133,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           </div>
           <div>
             <dt className="text-xs text-ink-muted">Primary care leader</dt>
-            <dd className="mt-1 font-semibold">{m.primaryTeam?.name ?? 'Not set'}</dd>
+            <dd className="mt-1"><PrimaryLeader personId={person.id} teams={m.teams.map(({ id, name }) => ({ id, name }))} current={m.primaryTeam} /></dd>
             {m.leadersOnOpenTasks > 0 && <dd className="text-xs text-ink-muted">{m.leadersOnOpenTasks} leader{m.leadersOnOpenTasks > 1 ? 's' : ''} on open tasks</dd>}
           </div>
         </dl>
@@ -235,6 +240,31 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
         {/* Right column */}
         <div className="space-y-6">
+          {isLeader && (
+            <Card className="p-5">
+              <h2 className="mb-3 font-serif text-lg font-semibold">Care leadership</h2>
+              <div className="space-y-3 text-sm">
+                {m.leaderEntries.map(({ team, openTasks }) => (
+                  <div key={team.id}>
+                    <p className="font-semibold">{team.subtitle ?? 'Leader'}</p>
+                    <p className="text-ink-muted">{team.campus_id ? CAMPUS_LABELS[team.campus_id] : 'All campuses'} · {openTasks} of {team.weekly_capacity} open tasks</p>
+                    {team.gifted_for.length > 0 && <p className="text-ink-muted">Gifted for {team.gifted_for.join(', ')}</p>}
+                    <div className="mt-1 flex items-baseline gap-3">
+                      <EditLeader team={team} name={team.name} {...editProps} />
+                      <RemoveLeader teamId={team.id} name={team.name} openTasks={openTasks} />
+                    </div>
+                  </div>
+                ))}
+                {m.onTeams.length > 0 && <p><span className="text-ink-muted">On </span>{m.onTeams.join(', ')}</p>}
+                <div>
+                  <p><span className="text-ink-muted">KAM Care access: </span>{ROLE_LABELS[access?.role ?? 'member']}{access?.isAdmin && ' · Admin'}</p>
+                  {m.leaderEntries.length === 0 && <EditLeader team={null} name={person.display_name ?? person.first_name} {...editProps} />}
+                </div>
+                <Link href="/admin/teams" className="inline-block text-xs text-navy-800 hover:underline">All care teams</Link>
+              </div>
+            </Card>
+          )}
+
           <Card className="p-5">
             <h2 className="mb-3 font-serif text-lg font-semibold">KAM Care sign-in</h2>
             <SignInAccess personId={person.id} firstName={person.first_name} status={login} canFix={viewer.isAdmin} />

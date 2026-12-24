@@ -39,17 +39,55 @@ const ROLE_RANK = { member: 0, care_leader: 1, staff: 2, pastor: 3 } as const
 type Role = keyof typeof ROLE_RANK
 
 /**
- * Applies a role granted in KAM Care (bulk import) to every sign-in linked to this person.
- * Only raises a role, never lowers it, and marks it manual so the OneChurch sync keeps it.
+ * Applies a role granted in KAM Care (bulk import, or Edit on Care teams) to every sign-in linked
+ * to this person. Only raises a role, never lowers it, and marks it manual so the OneChurch sync
+ * keeps it. An explicit "member" (only set by Edit) pins a new sign-in at member the same way.
  */
 export async function applyGrantedRole(personId: string) {
   const db = createAdminClient()
   const { data: person } = await db.from('people').select('granted_role').eq('id', personId).maybeSingle()
   const granted = person?.granted_role as Role | null | undefined
-  if (!granted || granted === 'member') return
+  if (!granted) return
+  if (granted === 'member') {
+    await db.from('profiles').update({ role: 'member', is_admin: false, role_source: 'manual' }).eq('person_id', personId).neq('role_source', 'manual')
+    return
+  }
   const { data: profiles } = await db.from('profiles').select('user_id, role').eq('person_id', personId)
   for (const p of profiles ?? []) {
     if (ROLE_RANK[p.role as Role] >= ROLE_RANK[granted]) continue
     await db.from('profiles').update({ role: granted, role_source: 'manual' }).eq('user_id', p.user_id)
   }
+}
+
+export type PersonAccess = { role: Role; isAdmin: boolean; hasSignIn: boolean }
+
+/** Each person's current KAM Care access: their sign-in's role, or the role waiting for their first sign-in. */
+export async function getAccess(personIds: string[]): Promise<Map<string, PersonAccess>> {
+  const access = new Map<string, PersonAccess>()
+  if (!personIds.length) return access
+  const db = createAdminClient()
+  const [people, profiles] = await Promise.all([
+    db.from('people').select('id, granted_role').in('id', personIds),
+    db.from('profiles').select('person_id, role, is_admin').in('person_id', personIds),
+  ])
+  if (people.error) throw people.error
+  if (profiles.error) throw profiles.error
+  for (const p of people.data) access.set(p.id, { role: p.granted_role ?? 'member', isAdmin: false, hasSignIn: false })
+  for (const p of profiles.data) access.set(p.person_id!, { role: p.role, isAdmin: p.is_admin, hasSignIn: true })
+  return access
+}
+
+/**
+ * Sets a person's access, up or down. Marked manual, so OneChurch groups no longer change it.
+ * Below staff, admin rights go too. Callers check who is allowed to do this.
+ */
+export async function setAccess(personId: string, role: Role) {
+  const db = createAdminClient()
+  // Sign-ins first: if the second write fails, a lowered role has still been lowered.
+  const { error } = await db.from('profiles')
+    .update({ role, role_source: 'manual', ...(ROLE_RANK[role] < ROLE_RANK.staff ? { is_admin: false } : {}) })
+    .eq('person_id', personId)
+  if (error) throw error
+  const { error: grantError } = await db.from('people').update({ granted_role: role }).eq('id', personId)
+  if (grantError) throw grantError
 }

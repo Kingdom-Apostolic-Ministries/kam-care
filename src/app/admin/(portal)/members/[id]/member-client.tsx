@@ -5,7 +5,7 @@ import { buttonClass, cx, inputClass } from '@/components/ui'
 import { SENSITIVE_REASONS } from '@/lib/types'
 import { addDays, fmtShort } from '@/lib/dates'
 import {
-  addPastoralNote, assignFollowUp, undoNextAction, type Undo, changeAccess, checkInNextWeek, deleteMember, fixMistypedSignIn, flagForCare, inviteToKamCare, referCounseling, scheduleCall, sendPasswordReset, sendText, snoozeCase, type ActionState,
+  addPastoralNote, assignFollowUp, undoNextAction, type Undo, changeAccess, checkInNextWeek, deleteMember, fixMistypedSignIn, flagForCare, inviteToKamCare, referCounseling, scheduleCall, sendPasswordReset, sendText, setPrimaryLeader, snoozeCase, type ActionState,
 } from './actions'
 
 function Status({ state, dark }: { state: ActionState; dark?: boolean }) {
@@ -198,6 +198,37 @@ export function ChangeAccess({ personId, caseId, current }: { personId: string; 
       </select>
       <button className={buttonClass('onDark', 'sm')} disabled={pending}>Save</button>
       <Status state={state} dark />
+    </form>
+  )
+}
+
+export function PrimaryLeader({ personId, teams, current }: { personId: string; teams: Pick<Team, 'id' | 'name'>[]; current: Pick<Team, 'id' | 'name'> | null }) {
+  const [open, setOpen] = useState(false)
+  const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const result = await setPrimaryLeader(prev, fd)
+    if (result?.ok) setOpen(false)
+    return result
+  }, null)
+  if (!open) {
+    return (
+      <>
+        <span className="block font-semibold">{current?.name ?? 'Not set'}</span>
+        <button type="button" onClick={() => setOpen(true)} className="text-xs text-navy-800 hover:underline" aria-label="Change primary care leader">{current ? 'Change' : 'Choose'}</button>
+      </>
+    )
+  }
+  return (
+    <form action={action} className="space-y-2">
+      <input type="hidden" name="personId" value={personId} />
+      <select name="teamId" defaultValue={current?.id ?? ''} className={inputClass} aria-label="Primary care leader">
+        <option value="">Not set</option>
+        {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>
+      <div className="flex gap-2">
+        <button className={buttonClass('primary', 'sm')} disabled={pending}>{pending ? 'Saving…' : 'Save'}</button>
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      {state?.error && <Status state={state} />}
     </form>
   )
 }
