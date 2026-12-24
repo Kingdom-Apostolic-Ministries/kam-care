@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Noto_Sans, Playfair_Display } from 'next/font/google'
+import { LayoutScript, LayoutToggle } from '@/components/layout-toggle'
 import './globals.css'
 
 const noto = Noto_Sans({ subsets: ['latin'], variable: '--font-noto', display: 'swap' })
@@ -20,8 +21,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${noto.variable} ${playfair.variable}`}>
-      <body className="min-h-dvh">{children}</body>
+    <html lang="en" className={`${noto.variable} ${playfair.variable}`} suppressHydrationWarning>
+      <body className="min-h-dvh">
+        <LayoutScript />
+        <LayoutToggle />
+        {children}
+      </body>
     </html>
   )
 }

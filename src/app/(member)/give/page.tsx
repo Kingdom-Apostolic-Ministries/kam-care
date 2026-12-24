@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Give' }
 export default async function Give() {
   await requireMember()
   return (
-    <div className="px-5 pt-10">
+    <div className="px-5 pt-10 lg:mx-auto lg:max-w-2xl">
       <h1 className="font-serif text-[2rem] font-semibold">Give</h1>
       <p className="mt-2 text-[17px] text-ink-muted">Giving happens in KAM&apos;s OneChurch giving portal.</p>
       <a

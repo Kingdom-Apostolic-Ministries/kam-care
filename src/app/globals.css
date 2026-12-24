@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+/* Breakpoints that obey the Desktop | Mobile switch (components/layout-toggle.tsx): "mobile" turns
+   them off, "desktop" turns them on, and with no choice they follow the screen width as usual.
+   Only sm, md, lg and xl do this, so don't use other breakpoints or max-* variants. */
+@custom-variant sm {
+  @media (width >= 40rem) { :where(html:not([data-layout="mobile"])) & { @slot; } }
+  :where(html[data-layout="desktop"]) & { @slot; }
+}
+@custom-variant md {
+  @media (width >= 48rem) { :where(html:not([data-layout="mobile"])) & { @slot; } }
+  :where(html[data-layout="desktop"]) & { @slot; }
+}
+@custom-variant lg {
+  @media (width >= 64rem) { :where(html:not([data-layout="mobile"])) & { @slot; } }
+  :where(html[data-layout="desktop"]) & { @slot; }
+}
+@custom-variant xl {
+  @media (width >= 80rem) { :where(html:not([data-layout="mobile"])) & { @slot; } }
+  :where(html[data-layout="desktop"]) & { @slot; }
+}
+
 /* KAM Care design tokens, taken from the Claude Design export. */
 @theme {
   --font-sans: var(--font-noto), ui-sans-serif, system-ui, sans-serif;
@@ -36,6 +56,11 @@
 }
 
 html { background: var(--color-canvas); }
+/* Mobile layout on a big screen: a phone-width column. Desktop layout in a small window: scroll sideways. */
+html[data-layout="mobile"] body, html[data-layout="mobile"] .bottom-tabs { max-width: 28rem; margin-inline: auto; }
+html[data-layout="desktop"] body { min-width: 64rem; }
+/* A phone shrinks the desktop page to fit, so enlarge the switch to keep "Mobile" easy to tap. */
+@media (max-device-width: 40rem) { html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
 body {
   background: var(--color-canvas);
   color: var(--color-ink);

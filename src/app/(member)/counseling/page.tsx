@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Counseling' }
 export default async function Counseling() {
   await requireMember()
   return (
-    <div className="px-5 pt-8">
+    <div className="px-5 pt-8 lg:mx-auto lg:max-w-2xl">
       <BackHeader
         title="Confidential counseling"
         sub="KAM Counseling Services will reach out to set up a time. Only the counseling team and pastors know you asked."

@@ -27,7 +27,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   const [cards, rating] = await Promise.all([getMemberRequests(v.personId), getRatingPrompt(v.personId)])
 
   return (
-    <div className="px-5 pt-10">
+    <div className="px-5 pt-10 lg:px-8">
       <h1 className="mb-6 font-serif text-[2rem] font-semibold">My requests</h1>
       {sent && SENT[sent] && (
         <p className="mb-5 rounded-xl bg-ok-bg px-5 py-4 text-[17px] text-ok" role="status">{SENT[sent]}</p>
@@ -37,7 +37,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
           Nothing here yet. When you send a prayer request, ask for help or share a life moment, you can follow it here.
         </p>
       )}
-      <div className="space-y-5">
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
         {cards.map((c) => (
           <article key={c.id} className="rounded-2xl border border-[#e5e2dc] bg-white p-6">
             <div className="flex items-start justify-between gap-3">

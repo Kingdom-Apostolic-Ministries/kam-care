@@ -42,6 +42,7 @@ export default async function LeaderYouth() {
           ))}
         </div>
 
+        <div className="space-y-5 lg:grid lg:grid-cols-[1fr_20rem] lg:items-start lg:gap-5 lg:space-y-0">
         <section className={card}>
           <h2 className="font-serif text-xl font-semibold">Reach out to</h2>
           <p className="mt-1 text-[15px] text-ink-muted">A hard check-in, or stopped coming in the last 12 weeks. For anyone under 18, contact a parent first.</p>
@@ -70,6 +71,7 @@ export default async function LeaderYouth() {
             ))}
           </ul>
         </section>
+        </div>
 
         {d.noBirthYear > 0 && <p className="px-1 text-sm text-ink-muted">{d.noBirthYear.toLocaleString()} members here have no birth year on file, so some young people may be missing. The church office can add it in OneChurch.</p>}
         <p className="px-1 text-sm text-ink-muted">Keep these names within the youth ministry. If someone may be unsafe, call a pastor right away.</p>

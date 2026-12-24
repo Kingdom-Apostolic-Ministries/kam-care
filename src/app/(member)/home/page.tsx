@@ -38,7 +38,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
     .maybeSingle()
 
   return (
-    <div className="px-5 pt-8">
+    <div className="px-5 pt-8 lg:px-8">
       <header className="mb-6 flex items-center gap-3">
         <Logo size={64} />
         <div className="min-w-0 flex-1">
@@ -54,6 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
 
       <Inbox personId={v.personId} firstName={v.firstName} className="mb-5" />
 
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
       {sent === 'checkin' || recent ? (
         <section className="rounded-3xl bg-navy-900 p-6 text-white" aria-live="polite">
           <p className="text-sm font-semibold tracking-[0.12em] text-gold-500 uppercase">Weekly check-in</p>
@@ -67,7 +68,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         <CheckinCard />
       )}
 
-      <h2 className="mt-8 mb-4 text-2xl font-semibold">How can we help?</h2>
+      <div>
+      <h2 className="mt-8 mb-4 text-2xl font-semibold lg:mt-0">How can we help?</h2>
       <div className="grid grid-cols-2 gap-3">
         {HELP.map((h) => (
           <Link key={h.href} href={h.href} className="min-h-32 rounded-2xl border border-[#e5e2dc] bg-white p-5 hover:border-navy-700">
@@ -83,6 +85,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
         </span>
         <ChevronRight className="size-5 text-ink-muted" />
       </Link>
+      </div>
+      </div>
     </div>
   )
 }

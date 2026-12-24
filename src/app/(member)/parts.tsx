@@ -13,7 +13,7 @@ export function BackHeader({ title, sub }: { title: string; sub?: ReactNode }) {
 
 export function StickySubmit({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-5 mt-8 border-t border-line bg-canvas px-5 py-4">
+    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-5 mt-8 border-t border-line bg-canvas px-5 py-4 lg:static lg:mx-0 lg:border-t-0 lg:px-0">
       {children}
     </div>
   )

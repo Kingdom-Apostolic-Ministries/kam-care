@@ -26,15 +26,16 @@ export default async function Privacy() {
   }
 
   return (
-    <div className="px-5 pt-8">
+    <div className="px-5 pt-8 lg:px-8">
       <BackHeader title="How we care for you" sub="You choose what your care team can see and how they reach you. Change these anytime." />
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
       <div className="overflow-hidden rounded-2xl border border-[#e5e2dc] bg-white">
         {ROWS.map((r) => (
           <ConsentToggle key={r.field} {...r} initial={c ? Boolean(c[r.field]) : defaults[r.field]} />
         ))}
       </div>
 
-      <section className="mt-6 rounded-2xl bg-navy-100 p-6">
+      <section className="mt-6 rounded-2xl bg-navy-100 p-6 lg:mt-0">
         <h2 className="text-xl font-semibold">How your care team notices when life changes</h2>
         <p className="mt-2 text-[17px]">So no one in the KAM family goes unseen, KAM Care lets your care team know when:</p>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[17px]">
@@ -50,6 +51,7 @@ export default async function Privacy() {
           Tell us about a life moment
         </Link>
       </section>
+      </div>
     </div>
   )
 }

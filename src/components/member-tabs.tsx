@@ -25,8 +25,8 @@ function TabsWithPath() {
 
 function Tabs({ path }: { path: string }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Main">
-      <div className="mx-auto grid max-w-md grid-cols-4">
+    <nav className="bottom-tabs fixed inset-x-0 bottom-0 z-10 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:static lg:border-t-0 lg:border-b lg:pb-0" aria-label="Main">
+      <div className="mx-auto grid max-w-md grid-cols-4 lg:max-w-none">
         {TABS.map((t) => (
           <Link
             key={t.href}

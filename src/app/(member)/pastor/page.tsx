@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Talk to a pastor' }
 export default async function Pastor() {
   await requireMember()
   return (
-    <div className="px-5 pt-8">
+    <div className="px-5 pt-8 lg:mx-auto lg:max-w-2xl">
       <BackHeader title="Talk to a pastor" sub="A pastor will call you back within 24 hours. What you share stays with the pastoral team." />
       <form action={submitPastorCall}>
         <label className="block">

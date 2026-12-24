@@ -72,6 +72,8 @@ export default async function LeaderHome() {
             No open tasks right now. New tasks will arrive here and by text.
           </p>
         )}
+        {!!list.length && (
+          <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
         {list.map((t) => {
           const person = t.person as { display_name: string; phone: string | null } | null
           const label = dueLabel(t.due_on, today)
@@ -120,6 +122,8 @@ export default async function LeaderHome() {
             </article>
           )
         })}
+          </div>
+        )}
         <NoticedForm />
         <form action="/auth/signout" method="post" className="pt-2 text-center">
           <button className="text-sm text-ink-muted hover:text-ink">Sign out</button>
