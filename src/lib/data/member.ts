@@ -30,7 +30,7 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
     person.household_id
       ? sb.from('people').select('id, display_name, family_position, member_since, birthday').eq('household_id', person.household_id).neq('id', personId)
       : Promise.resolve({ data: [] as { id: string; display_name: string; family_position: string | null; member_since: string | null; birthday: string | null }[] }),
-    sb.from('care_teams').select('id, name, slug, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for').eq('active', true).order('name'),
+    sb.from('care_teams').select('id, name, slug, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for, serves_youth').eq('active', true).order('name'),
     isPastor
       ? sb.from('pastoral_notes').select('id, body, created_at').eq('person_id', personId).order('created_at', { ascending: false }).limit(20)
       : Promise.resolve({ data: [] as { id: string; body: string; created_at: string }[] }),

@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import clsx from 'clsx'
 import { Lock } from 'lucide-react'
 import { requireLeader } from '@/lib/auth'
+import { youthScope } from '@/lib/youth-access'
 import { createClient } from '@/lib/supabase/server'
 import { Logo } from '@/components/ui'
 import { dueLabel, todayISO } from '@/lib/dates'
@@ -28,7 +30,7 @@ export default async function LeaderHome() {
   const supabase = await createClient()
   const today = todayISO()
 
-  const [{ data: tasks }, { count: loggedToday }] = await Promise.all([
+  const [{ data: tasks }, { count: loggedToday }, youth] = await Promise.all([
     v.teamIds.length
       ? supabase
           .from('tasks')
@@ -39,6 +41,7 @@ export default async function LeaderHome() {
           .limit(50)
       : Promise.resolve({ data: [] as never[] }),
     supabase.from('touches').select('id', { count: 'exact', head: true }).eq('by_user', v.userId).gte('occurred_at', today + 'T00:00:00'),
+    youthScope(v),
   ])
   const list = tasks ?? []
 
@@ -59,6 +62,11 @@ export default async function LeaderHome() {
 
       <main className="-mt-8 space-y-5 rounded-t-3xl bg-canvas px-4 pt-6">
         {v.personId && <Inbox personId={v.personId} firstName={v.firstName} />}
+        {youth && (
+          <Link href="/leader/youth" className="flex items-center justify-between rounded-2xl border border-[#e5e2dc] bg-white p-5 text-lg font-semibold hover:bg-canvas">
+            Youth & young adults <span aria-hidden>→</span>
+          </Link>
+        )}
         {!list.length && (
           <p className="rounded-2xl border border-[#e5e2dc] bg-white p-6 text-[17px] text-ink-muted">
             No open tasks right now. New tasks will arrive here and by text.

@@ -39,6 +39,10 @@ export function AddLeader() {
           </Field>
           <Field label="Weekly limit"><input name="capacity" type="number" min={1} max={200} defaultValue={6} required className={inputClass} /></Field>
           <Field label="Gifted for" hint="Comma separated, e.g. hospital, seniors, men" className="sm:col-span-2"><input name="gifted" className={inputClass} /></Field>
+          <label className="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="servesYouth" className="mt-0.5 size-4 accent-navy-800" />
+            <span>Youth ministry<span className="block text-xs text-ink-muted">Care leaders here can open the youth page, which names minors at this campus.</span></span>
+          </label>
           <Field label="OneChurch group id (optional)" hint="Mirror this team's members from a OneChurch group." className="sm:col-span-2">
             <input name="ocGroupId" inputMode="numeric" className={inputClass} />
           </Field>

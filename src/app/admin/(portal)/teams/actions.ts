@@ -32,6 +32,7 @@ const TeamSchema = z.object({
   campus: z.enum(['indianapolis', 'detroit', 'atlanta', 'global', 'all']),
   capacity: z.coerce.number().int().min(1).max(200),
   gifted: z.string().trim().max(200).optional(),
+  servesYouth: z.literal('on').optional(),
   ocGroupId: z.union([z.literal(''), z.coerce.number().int().positive()]).optional(),
   email: z.union([z.literal(''), z.string().trim().email()]).optional(),
 })
@@ -70,6 +71,7 @@ export async function createTeam(_prev: FormState, formData: FormData): Promise<
     campus_id: v.campus === 'all' ? null : v.campus,
     weekly_capacity: v.capacity,
     gifted_for: splitGifts(v.gifted ?? ''),
+    serves_youth: v.servesYouth === 'on',
     oc_group_id: typeof v.ocGroupId === 'number' ? v.ocGroupId : null,
   }).select('id').single()
   if (error) return { error: error.message }
@@ -86,6 +88,7 @@ const AccessSchema = z.object({ access: role.optional(), accessWas: role.optiona
 const DetailsSchema = TeamSchema.pick({ name: true, campus: true, capacity: true }).extend({
   subtitle: z.string().trim().max(80),
   gifted: z.string().trim().max(200),
+  servesYouth: z.literal('on').optional(),
 })
 
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
@@ -123,6 +126,7 @@ export async function updateLeader(_prev: FormState, formData: FormData): Promis
           campus_id: v.campus === 'all' ? null : v.campus,
           weekly_capacity: v.capacity,
           gifted_for: splitGifts(v.gifted),
+          serves_youth: v.servesYouth === 'on',
         }).eq('id', teamId).eq('active', true).select('id').maybeSingle()
         if (error) throw error
         return !!data

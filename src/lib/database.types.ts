@@ -209,14 +209,14 @@ isOneToOne: false
                   ]
                 },"care_teams": {
                   Row: {
-                    "active": boolean,"campus_id": string | null,"gifted_for": (string)[],"id": string,"kind": string,"name": string,"oc_group_id": number | null,"person_id": string | null,"slug": string,"subtitle": string | null,"weekly_capacity": number
+                    "active": boolean,"campus_id": string | null,"gifted_for": (string)[],"id": string,"kind": string,"name": string,"oc_group_id": number | null,"person_id": string | null,"serves_youth": boolean,"slug": string,"subtitle": string | null,"weekly_capacity": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"campus_id"?: string | null,"gifted_for"?: (string)[],"id"?: string,"kind"?: string,"name": string,"oc_group_id"?: number | null,"person_id"?: string | null,"slug": string,"subtitle"?: string | null,"weekly_capacity"?: number
+                    "active"?: boolean,"campus_id"?: string | null,"gifted_for"?: (string)[],"id"?: string,"kind"?: string,"name": string,"oc_group_id"?: number | null,"person_id"?: string | null,"serves_youth"?: boolean,"slug": string,"subtitle"?: string | null,"weekly_capacity"?: number
                   }
                   Update: {
-                    "active"?: boolean,"campus_id"?: string | null,"gifted_for"?: (string)[],"id"?: string,"kind"?: string,"name"?: string,"oc_group_id"?: number | null,"person_id"?: string | null,"slug"?: string,"subtitle"?: string | null,"weekly_capacity"?: number
+                    "active"?: boolean,"campus_id"?: string | null,"gifted_for"?: (string)[],"id"?: string,"kind"?: string,"name"?: string,"oc_group_id"?: number | null,"person_id"?: string | null,"serves_youth"?: boolean,"slug"?: string,"subtitle"?: string | null,"weekly_capacity"?: number
                   }
                   Relationships: [
                     {

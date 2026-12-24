@@ -1,0 +1,57 @@
+import Link from 'next/link'
+import { RANGE_LABEL, type Range } from '@/lib/data/insights'
+import { cx } from '@/components/ui'
+
+const TABS = {
+  overview: { href: '/admin/insights', label: 'Overview' },
+  accountability: { href: '/admin/insights/accountability', label: 'Accountability' },
+  youth: { href: '/admin/insights/youth', label: 'Youth & young adults' },
+}
+
+const RANGES: { value: Range; label: string }[] = [
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+  { value: '365', label: 'Year' },
+]
+
+/** Title, tabs and time range shared by the Insights pages. The range carries over between tabs. */
+export function InsightsHeader({ tab, range, subtitle }: { tab: keyof typeof TABS; range: Range; subtitle: string }) {
+  return (
+    <>
+      <Link href="/admin" className="text-sm text-navy-800 hover:underline">← Care queue</Link>
+      <header className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight">Insights</h1>
+          <p className="mt-1 text-[15px] text-ink-muted">{subtitle} · {RANGE_LABEL[range]}</p>
+        </div>
+        <nav className="flex gap-2" aria-label="Time range">
+          {RANGES.map((r) => (
+            <Link
+              key={r.value}
+              href={`${TABS[tab].href}?range=${r.value}`}
+              aria-current={r.value === range ? 'page' : undefined}
+              className={cx(
+                'rounded-full border px-4 py-1.5 text-sm font-medium',
+                r.value === range ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-canvas',
+              )}
+            >
+              {r.label}
+            </Link>
+          ))}
+        </nav>
+      </header>
+      <nav className="mt-5 mb-6 flex gap-6 overflow-x-auto border-b border-line" aria-label="Insights sections">
+        {Object.entries(TABS).map(([key, t]) => (
+          <Link
+            key={key}
+            href={`${t.href}?range=${range}`}
+            aria-current={key === tab ? 'page' : undefined}
+            className={cx('-mb-px border-b-2 pb-2.5 text-sm font-semibold whitespace-nowrap', key === tab ? 'border-navy-800 text-navy-800' : 'border-transparent text-ink-muted hover:text-ink')}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  )
+}

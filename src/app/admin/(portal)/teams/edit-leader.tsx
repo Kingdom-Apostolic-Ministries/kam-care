@@ -12,7 +12,7 @@ const ACCESS = [
   { value: 'pastor', label: 'Pastor', hint: 'Everything, including sensitive matters.' },
 ] as const
 
-export type LeaderDetails = { id: string; name: string; subtitle: string | null; kind: string; campus_id: string | null; weekly_capacity: number; gifted_for: string[] }
+export type LeaderDetails = { id: string; name: string; subtitle: string | null; kind: string; campus_id: string | null; weekly_capacity: number; gifted_for: string[]; serves_youth: boolean }
 
 type Props = {
   /** Their care team entry, or null for someone who only has KAM Care access. */
@@ -41,6 +41,7 @@ function EditDialog({ team, personId, name, access, isSelf, viewerIsPastor, clos
     name: team?.name ?? '', subtitle: team?.subtitle ?? '', campus: team?.campus_id ?? 'all',
     capacity: String(team?.weekly_capacity ?? ''), gifted: team?.gifted_for.join(', ') ?? '',
   })
+  const [servesYouth, setServesYouth] = useState(team?.serves_youth ?? false)
   const bind = (key: keyof typeof details) => ({
     name: key, value: details[key], className: inputClass,
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setDetails((d) => ({ ...d, [key]: e.target.value })),
@@ -81,6 +82,10 @@ function EditDialog({ team, personId, name, access, isSelf, viewerIsPastor, clos
             </Field>
             <Field label="Weekly limit" hint="Open tasks before they count as full."><input {...bind('capacity')} type="number" min={1} max={200} required /></Field>
             <Field label="Gifted for" hint="Comma separated, e.g. hospital, seniors, men" className="sm:col-span-2"><input {...bind('gifted')} maxLength={200} /></Field>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" name="servesYouth" checked={servesYouth} onChange={(e) => setServesYouth(e.target.checked)} className="mt-0.5 size-4 accent-navy-800" />
+              <span>Youth ministry<span className="block text-xs text-ink-muted">Care leaders here can open the youth page, which names minors at this campus.</span></span>
+            </label>
           </div>
         ) : <input type="hidden" name="personId" value={personId ?? ''} />}
         {locked ? (

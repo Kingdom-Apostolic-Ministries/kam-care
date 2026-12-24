@@ -1,0 +1,144 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/database.types'
+import { addDays, CHURCH_TZ, daysBetween, todayISO } from '@/lib/dates'
+import { all, FIRST_TOUCH_GOAL_H, hoursToFirstTouch, rate72, type Range } from './insights'
+
+type Db = SupabaseClient<Database>
+
+/** Overdue this many days (or more) needs a conversation. Matches when tasks start to escalate. */
+export const LATE_DAYS = 2
+/** Below this on-time share, with at least MIN_TASKS due, a leader is marked for follow-up. */
+export const ON_TIME_FLOOR = 0.7
+export const MIN_TASKS = 3
+
+type TaskRow = {
+  id: string; case_id: string | null; assignee_team_id: string | null; due_on: string; status: string
+  outcome: string | null; completed_at: string | null; escalated_at: string | null
+}
+
+export type LeaderRow = {
+  id: string; name: string; subtitle: string | null; kind: string; personId: string | null; campusId: string | null; servesYouth: boolean
+  due: number; onTime: number; done: number; logged: number; open: number; overdue: number; oldestDays: number; escalated: number
+  withPastor: number; lastContact: string | null
+  status: 'follow_up' | 'on_track' | 'no_tasks'
+}
+
+/** The church-local date a timestamp falls on, to compare with due dates. */
+const churchDay = (ts: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts))
+
+const isOpen = (t: TaskRow) => t.status === 'scheduled' || t.status === 'due'
+// A leader who tapped "Needs a pastor" did their part; the task stays open but isn't theirs to finish.
+const withPastor = (t: TaskRow) => isOpen(t) && t.outcome === 'needs_pastor'
+const isOverdue = (t: TaskRow, today: string) => isOpen(t) && !withPastor(t) && t.due_on < today
+const doneOnTime = (t: TaskRow) => t.status === 'done' && !!t.completed_at && churchDay(t.completed_at) <= t.due_on
+/** Tasks we can judge: finished, or past due and still the leader's. */
+const judged = (t: TaskRow, today: string) => t.status === 'done' || isOverdue(t, today)
+
+const share = (n: number, of: number) => (of ? n / of : null)
+
+/**
+ * How reliably care work gets done, by leader and by step. Counts only (no member detail), over
+ * every task and need including pastors-only ones, so read with the service-role client after the
+ * page has checked the viewer is staff.
+ */
+export async function loadAccountability(db: Db, range: Range) {
+  const days = Number(range)
+  const now = Date.now()
+  const today = todayISO()
+  const from = addDays(today, -days)
+  const priorFrom = addDays(today, -2 * days)
+  const ts = (d: number) => new Date(now - d * 86_400_000).toISOString()
+  const start = ts(days)
+
+  const [teamsRes, tasks, touches, cases, openCases] = await Promise.all([
+    db.from('care_teams').select('id, name, subtitle, kind, person_id, campus_id, serves_youth').eq('active', true).order('name'),
+    all<TaskRow>((f, t) => db.from('tasks').select('id, case_id, assignee_team_id, due_on, status, outcome, completed_at, escalated_at')
+      .neq('status', 'cancelled').or(`due_on.gte.${priorFrom},status.in.(scheduled,due)`).order('id').range(f, t)),
+    // Only outreach logged from the leader page carries a team, so this is what leaders logged themselves.
+    // Reaches back past the period because a task can be finished well before it is due.
+    all((f, t) => db.from('touches').select('task_id, by_team_id, occurred_at').not('by_team_id', 'is', null).gte('occurred_at', ts(2 * days + 60)).order('id').range(f, t)),
+    all((f, t) => db.from('care_cases').select('id, opened_at, first_touch_at, closed_at, owner_team_id').gte('opened_at', ts(2 * days)).order('id').range(f, t)),
+    all((f, t) => db.from('care_cases').select('id, opened_at, first_touch_at, snoozed_until').eq('status', 'open').order('id').range(f, t)),
+  ])
+  if (teamsRes.error) throw teamsRes.error
+  const teams = teamsRes.data
+
+  const loggedTasks = new Set(touches.map((t) => t.task_id).filter(Boolean))
+  const lastContact = new Map<string, string>()
+  for (const t of touches) if (t.occurred_at > (lastContact.get(t.by_team_id!) ?? '')) lastContact.set(t.by_team_id!, t.occurred_at)
+
+  // ── Leaders ──
+  const byTeam = new Map<string, TaskRow[]>()
+  for (const t of tasks) if (t.assignee_team_id) byTeam.set(t.assignee_team_id, [...(byTeam.get(t.assignee_team_id) ?? []), t])
+  const leaders: LeaderRow[] = teams.map((team) => {
+    const mine = byTeam.get(team.id) ?? []
+    const period = mine.filter((t) => t.due_on >= from && judged(t, today))
+    const done = period.filter((t) => t.status === 'done')
+    const late = mine.filter((t) => isOverdue(t, today))
+    const oldestDays = Math.max(0, ...late.map((t) => daysBetween(t.due_on, today)))
+    const onTime = period.filter(doneOnTime).length
+    const open = mine.filter(isOpen).length
+    const slow = period.length >= MIN_TASKS && onTime / period.length < ON_TIME_FLOOR
+    return {
+      id: team.id, name: team.name, subtitle: team.subtitle, kind: team.kind, personId: team.kind === 'person' ? team.person_id : null,
+      campusId: team.campus_id, servesYouth: team.serves_youth,
+      due: period.length, onTime, done: done.length, logged: done.filter((t) => loggedTasks.has(t.id)).length,
+      open, overdue: late.length, oldestDays,
+      escalated: mine.filter((t) => t.outcome !== 'needs_pastor' && !!t.escalated_at && t.escalated_at >= start).length,
+      withPastor: mine.filter(withPastor).length,
+      lastContact: lastContact.get(team.id) ?? null,
+      status: oldestDays >= LATE_DAYS || slow ? 'follow_up' : period.length || open ? 'on_track' : 'no_tasks',
+    }
+  })
+  const rank = { follow_up: 0, on_track: 1, no_tasks: 2 }
+  leaders.sort((a, b) => rank[a.status] - rank[b.status] || b.overdue - a.overdue || b.oldestDays - a.oldestDays || a.name.localeCompare(b.name))
+
+  // ── Each step of the process, this period and the one before ──
+  const assignedCases = new Set(tasks.filter((t) => t.case_id && t.assignee_team_id).map((t) => t.case_id))
+  const steps = (cs: typeof cases, tk: TaskRow[]) => {
+    const touchable = cs.filter((c) => c.first_touch_at || now - Date.parse(c.opened_at) > FIRST_TOUCH_GOAL_H * 3_600_000)
+    const due = tk.filter((t) => judged(t, today))
+    const done = due.filter((t) => t.status === 'done')
+    return {
+      assigned: share(cs.filter((c) => c.owner_team_id || assignedCases.has(c.id)).length, cs.length),
+      firstTouch: share(touchable.filter((c) => { const h = hoursToFirstTouch(c); return h !== null && h <= FIRST_TOUCH_GOAL_H }).length, touchable.length),
+      onTime: share(due.filter(doneOnTime).length, due.length),
+      logged: share(done.filter((t) => loggedTasks.has(t.id)).length, done.length),
+      closed72: rate72(cs, now),
+    }
+  }
+  const current = steps(cases.filter((c) => c.opened_at >= start), tasks.filter((t) => t.due_on >= from))
+  const prior = steps(cases.filter((c) => c.opened_at < start), tasks.filter((t) => t.due_on >= priorFrom && t.due_on < from))
+
+  // ── Gaps open right now ──
+  const withOpenTask = new Set(tasks.filter((t) => isOpen(t) && t.case_id).map((t) => t.case_id))
+  const active = openCases.filter((c) => !c.snoozed_until || c.snoozed_until <= today)
+  const openTasks = tasks.filter(isOpen)
+  const gaps = {
+    overdue: openTasks.filter((t) => isOverdue(t, today)).length,
+    untouched: active.filter((c) => !c.first_touch_at && now - Date.parse(c.opened_at) > FIRST_TOUCH_GOAL_H * 3_600_000).length,
+    noNextStep: active.filter((c) => !withOpenTask.has(c.id)).length,
+    unassigned: openTasks.filter((t) => !t.assignee_team_id).length,
+    withPastor: openTasks.filter(withPastor).length,
+  }
+  return { leaders, current, prior, gaps }
+}
+
+/** The oldest overdue tasks and untouched needs. Pass the viewer's own client, so RLS hides what they may not see. */
+export async function loadStuck(sb: Db) {
+  const today = todayISO()
+  const cutoff = new Date(Date.now() - FIRST_TOUCH_GOAL_H * 3_600_000).toISOString()
+  const [tasks, needs] = await Promise.all([
+    sb.from('tasks')
+      .select('id, title, due_on, escalation_level, person_id, person:people!tasks_person_id_fkey(display_name), team:care_teams!tasks_assignee_team_id_fkey(name)', { count: 'exact' })
+      .in('status', ['scheduled', 'due']).lt('due_on', today).or('outcome.is.null,outcome.neq.needs_pastor').order('due_on').limit(8),
+    sb.from('care_cases')
+      .select('id, why_flagged, opened_at, urgency, person_id, person:people!care_cases_person_id_fkey(display_name), team:care_teams(name)', { count: 'exact' })
+      .eq('status', 'open').is('first_touch_at', null).lt('opened_at', cutoff).or(`snoozed_until.is.null,snoozed_until.lte.${today}`).order('opened_at').limit(8),
+  ])
+  if (tasks.error) throw tasks.error
+  if (needs.error) throw needs.error
+  return { tasks: tasks.data, taskCount: tasks.count ?? 0, needs: needs.data, needCount: needs.count ?? 0 }
+}

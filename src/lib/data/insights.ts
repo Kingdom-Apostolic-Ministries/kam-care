@@ -15,11 +15,11 @@ type Db = SupabaseClient<Database>
 export type Range = '30' | '90' | '365'
 export const RANGE_LABEL: Record<Range, string> = { '30': 'last 30 days', '90': 'last 90 days', '365': 'last year' }
 
-const FIRST_TOUCH_GOAL_H = 24
+export const FIRST_TOUCH_GOAL_H = 24
 const H72 = 72 * 3_600_000
 
 /** Pages past the 1,000-row API cap. */
-async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+export async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
   const out: T[] = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await q(from, from + 999)
@@ -29,14 +29,14 @@ async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] |
   }
 }
 
-function median(xs: number[]) {
+export function median(xs: number[]) {
   if (!xs.length) return null
   const s = [...xs].sort((a, b) => a - b)
   const m = Math.floor(s.length / 2)
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
-const hoursToFirstTouch = (c: { opened_at: string; first_touch_at: string | null }) =>
+export const hoursToFirstTouch = (c: { opened_at: string; first_touch_at: string | null }) =>
   c.first_touch_at ? (Date.parse(c.first_touch_at) - Date.parse(c.opened_at)) / 3_600_000 : null
 
 const closedIn72 = (c: { opened_at: string; closed_at: string | null }) =>
@@ -62,6 +62,16 @@ export function needType(c: { why_flagged: string; moment_type: string | null })
   if (c.moment_type && CELEBRATIONS.has(c.moment_type)) return 'Celebrations'
   if (/baby|wedding|promot|anniversar|graduat/.test(w)) return 'Celebrations'
   return null
+}
+
+/** Share of needs closed within 72 hours, leaving out ones too new to judge. */
+export function rate72(cs: { opened_at: string; closed_at: string | null }[], now = Date.now()) {
+  const eligible = cs.filter((c) => c.closed_at || now - Date.parse(c.opened_at) > H72)
+  return eligible.length ? eligible.filter(closedIn72).length / eligible.length : null
+}
+
+export function parseRange(raw: string | undefined): Range {
+  return raw === '30' || raw === '365' ? raw : '90'
 }
 
 export async function loadInsights(db: Db, range: Range) {
@@ -97,10 +107,6 @@ export async function loadInsights(db: Db, range: Range) {
   const casesPrior = cases.filter((c) => inPrior(c.opened_at))
   const ftNow = median(casesNow.map(hoursToFirstTouch).filter((x): x is number => x !== null))
   const ftPrior = median(casesPrior.map(hoursToFirstTouch).filter((x): x is number => x !== null))
-  const rate72 = (cs: typeof cases) => {
-    const eligible = cs.filter((c) => c.closed_at || now - Date.parse(c.opened_at) > H72)
-    return eligible.length ? eligible.filter(closedIn72).length / eligible.length : null
-  }
   const c72Now = rate72(casesNow)
   const c72Prior = rate72(casesPrior)
   const overdue = openTasks.filter((t) => t.due_on < today)

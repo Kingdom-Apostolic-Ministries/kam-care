@@ -1,21 +1,13 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { requireStaff } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { fmtHours, loadInsights, pct, RANGE_LABEL, type Range } from '@/lib/data/insights'
-import { CHANNEL_LABELS } from '@/lib/types'
+import { fmtHours, loadInsights, parseRange, pct, RANGE_LABEL } from '@/lib/data/insights'
+import { CAMPUS_LABELS, CHANNEL_LABELS } from '@/lib/types'
 import { Bar, Card, CardHeader, cx, Stat } from '@/components/ui'
+import { InsightsHeader } from './header'
 import { NeedsChart } from './needs-chart'
 
 export const metadata: Metadata = { title: 'Insights' }
-
-const RANGES: { value: Range; label: string }[] = [
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: 'Year' },
-]
-
-const CAMPUS_NAMES: Record<string, string> = { indianapolis: 'Indianapolis', detroit: 'Detroit', atlanta: 'Atlanta', global: 'Global' }
 
 function signedPct(x: number | null, suffix = 'vs. prior period') {
   if (x === null) return 'No prior period to compare'
@@ -25,35 +17,14 @@ function signedPct(x: number | null, suffix = 'vs. prior period') {
 export default async function InsightsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   await requireStaff()
   const { range: raw } = await searchParams
-  const range: Range = raw === '30' || raw === '365' ? raw : '90'
+  const range = parseRange(raw)
   const d = await loadInsights(createAdminClient(), range)
   const k = d.kpis
   const maxNeed = Math.max(1, ...d.needs.map(([, n]) => n))
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href="/admin" className="text-sm text-navy-800 hover:underline">← Care queue</Link>
-      <header className="mt-3 mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold tracking-tight">Insights</h1>
-          <p className="mt-1 text-[15px] text-ink-muted">How well we&apos;re caring for the KAM family · {RANGE_LABEL[range]}</p>
-        </div>
-        <nav className="flex gap-2" aria-label="Time range">
-          {RANGES.map((r) => (
-            <Link
-              key={r.value}
-              href={`/admin/insights?range=${r.value}`}
-              aria-current={r.value === range ? 'page' : undefined}
-              className={cx(
-                'rounded-full border px-4 py-1.5 text-sm font-medium',
-                r.value === range ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-canvas',
-              )}
-            >
-              {r.label}
-            </Link>
-          ))}
-        </nav>
-      </header>
+      <InsightsHeader tab="overview" range={range} subtitle="How well we're caring for the KAM family" />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
         <Stat label="Care touches" value={k.touches} sub={signedPct(k.touchesChange)} tone={k.touchesChange !== null && k.touchesChange >= 0 ? 'good' : undefined} />
@@ -121,7 +92,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
             <tbody>
               {d.scorecard.map((s) => (
                 <tr key={s.id} className="border-t border-line">
-                  <th scope="row" className="px-5 py-3.5 text-left font-semibold">{CAMPUS_NAMES[s.id]}</th>
+                  <th scope="row" className="px-5 py-3.5 text-left font-semibold">{CAMPUS_LABELS[s.id]}</th>
                   <td className="px-5 tabular-nums">{s.members}</td>
                   <td className="px-5 tabular-nums">{pct(s.optedIn)}</td>
                   <td className="px-5 tabular-nums">{s.openNeeds}</td>

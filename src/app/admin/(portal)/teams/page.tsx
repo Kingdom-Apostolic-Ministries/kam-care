@@ -37,7 +37,7 @@ export default async function TeamsPage() {
   const today = todayISO()
 
   const [{ data: teams }, { data: workload }, { data: unassigned }] = await Promise.all([
-    supabase.from('care_teams').select('id, name, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for').eq('active', true).order('name'),
+    supabase.from('care_teams').select('id, name, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for, serves_youth').eq('active', true).order('name'),
     // Counts only, across every task (including pastors-only ones), so capacity is accurate.
     admin.from('tasks').select('assignee_team_id, due_on').in('status', ['scheduled', 'due']).not('assignee_team_id', 'is', null),
     supabase
@@ -145,7 +145,7 @@ export default async function TeamsPage() {
                         <Bar value={n} max={t.weekly_capacity} tone={over ? 'red' : ratio >= 0.8 ? 'gold' : 'navy'} />
                         <p className="mt-1 text-xs text-ink-muted">{n} of {t.weekly_capacity}{over && ' · over capacity'}</p>
                       </td>
-                      <td className="px-5 py-3.5 text-ink-muted">{t.gifted_for.join(', ')}</td>
+                      <td className="px-5 py-3.5 text-ink-muted">{t.gifted_for.join(', ')}{t.serves_youth && <span className="mt-1 block"><Pill tone="navy" className="whitespace-nowrap">Youth ministry</Pill></span>}</td>
                     </tr>
                   )
                 })}
