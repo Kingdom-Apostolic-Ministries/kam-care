@@ -54,7 +54,7 @@ export default async function AccountabilityPage({ searchParams }: { searchParam
         <CardHeader
           title="Leader follow-through"
           subtitle={followUp ? `${followUp} ${followUp === 1 ? 'leader or team needs' : 'leaders or teams need'} a conversation` : 'No one needs a follow-up right now'}
-          right={<Link href="/admin/teams" className="text-sm text-navy-800 hover:underline">Manage care teams</Link>}
+          right={<Link href="/admin/teams" className="inline-flex min-h-11 items-center text-sm text-navy-800 hover:underline lg:min-h-6">Manage care teams</Link>}
         />
         <LeaderTable rows={d.leaders} range={range} />
         <p className="border-t border-line px-5 py-4 text-xs text-ink-muted">
@@ -91,7 +91,7 @@ export default async function AccountabilityPage({ searchParams }: { searchParam
 
         <div className="space-y-6">
           <Card className="pb-2">
-            <CardHeader title="Longest overdue" right={stuck.tasks.length > 0 && <Link href={listHref('overdue')} className="text-sm text-navy-800 hover:underline">See all</Link>} subtitle={stuck.taskCount > stuck.tasks.length ? `Oldest ${stuck.tasks.length} of ${stuck.taskCount} you can see` : undefined} />
+            <CardHeader title="Longest overdue" right={stuck.tasks.length > 0 && <Link href={listHref('overdue')} className="inline-flex min-h-11 items-center text-sm text-navy-800 hover:underline lg:min-h-6">See all</Link>} subtitle={stuck.taskCount > stuck.tasks.length ? `Oldest ${stuck.tasks.length} of ${stuck.taskCount} you can see` : undefined} />
             {stuck.tasks.length === 0 && <p className="px-5 pb-4 text-sm text-ink-muted">No overdue tasks.</p>}
             <ul>
               {stuck.tasks.map((t) => (
@@ -111,7 +111,7 @@ export default async function AccountabilityPage({ searchParams }: { searchParam
             </ul>
           </Card>
           <Card className="pb-2">
-            <CardHeader title="Still waiting for a first touch" right={stuck.needs.length > 0 && <Link href={listHref('no-first-touch')} className="text-sm text-navy-800 hover:underline">See all</Link>} subtitle={stuck.needCount > stuck.needs.length ? `Oldest ${stuck.needs.length} of ${stuck.needCount} you can see` : undefined} />
+            <CardHeader title="Still waiting for a first touch" right={stuck.needs.length > 0 && <Link href={listHref('no-first-touch')} className="inline-flex min-h-11 items-center text-sm text-navy-800 hover:underline lg:min-h-6">See all</Link>} subtitle={stuck.needCount > stuck.needs.length ? `Oldest ${stuck.needs.length} of ${stuck.needCount} you can see` : undefined} />
             {stuck.needs.length === 0 && <p className="px-5 pb-4 text-sm text-ink-muted">Every need over {FIRST_TOUCH_GOAL_H} hours old has had a first touch.</p>}
             <ul>
               {stuck.needs.map((c) => (

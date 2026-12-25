@@ -39,8 +39,8 @@ export function OAuthButton({ provider, next = '/', size = 'md' }: { provider: P
         onClick={go}
         disabled={busy}
         className={clsx(
-          'flex w-full items-center justify-center gap-3 rounded-xl border border-[#cfd3da] bg-white font-semibold text-ink transition-colors hover:bg-canvas disabled:opacity-60',
-          size === 'lg' ? 'py-4 text-lg' : 'py-3 text-[15px]',
+          'flex w-full items-center justify-center gap-3 rounded-xl border border-field bg-white font-semibold text-ink transition-colors hover:bg-canvas disabled:opacity-60',
+          size === 'lg' ? 'py-4 text-lg' : 'py-3 text-base',
         )}
       >
         <Icon /> {busy ? 'Opening…' : label}

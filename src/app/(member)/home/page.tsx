@@ -44,11 +44,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
       <header className="mb-6 flex items-center gap-3">
         <Logo size={64} />
         <div className="min-w-0 flex-1">
-          {v.campusName && <p className="text-[15px] text-ink-muted">{v.campusName === 'Global' ? 'Global Campus' : `${v.campusName} campus`}</p>}
-          <h1 className="font-serif text-[1.7rem] leading-tight font-semibold text-balance">{greeting()}, {v.firstName ?? 'friend'}</h1>
+          {v.campusName && <p className="text-base text-ink-muted">{v.campusName === 'Global' ? 'Global Campus' : `${v.campusName} campus`}</p>}
+          <h1 className="font-serif text-2xl leading-tight font-semibold text-balance">{greeting()}, {v.firstName ?? 'friend'}</h1>
         </div>
         <form action="/auth/signout" method="post">
-          <button className="min-h-11 rounded-full border border-line bg-white px-4 text-[15px] font-semibold text-ink-muted hover:text-ink">Sign out</button>
+          <button className="min-h-11 rounded-full border border-line bg-white px-4 text-base font-semibold text-ink-muted hover:text-ink">Sign out</button>
         </form>
       </header>
 
@@ -58,10 +58,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
       <div className="space-y-5">
       {recent && (recent.score === 1 || hasSafetyConcern(recent.note)) && <CrisisCard title="You don't have to carry this alone" />}
       {sent === 'checkin' || recent ? (
-        <section className="rounded-3xl bg-navy-900 p-6 text-white" aria-live="polite">
+        <section className="rounded-xl bg-navy-900 p-6 text-white" aria-live="polite">
           <p className="text-sm font-semibold tracking-[0.12em] text-gold-500 uppercase">Weekly check-in</p>
           <h2 className="mt-2 text-2xl font-semibold">Thanks for checking in.</h2>
-          <p className="mt-2 text-[17px] text-white/85">
+          <p className="mt-2 text-lg text-white/85">
             {recent ? `You said this week was ${CHECKIN_LABELS[recent.score].toLowerCase()}. ` : ''}
             {!recent || recent.wants_contact ? 'Your care team sees it, and someone will reach out if you asked.' : 'Your care team sees it. If you’d like someone to reach out, tap “Talk to a pastor”.'}
           </p>
@@ -75,16 +75,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
       <h2 className="mt-8 mb-4 text-2xl font-semibold lg:mt-0">How can we help?</h2>
       <div className="grid grid-cols-2 gap-3">
         {HELP.map((h) => (
-          <Link key={h.href} href={h.href} className="min-h-32 rounded-2xl border border-[#e5e2dc] bg-white p-5 hover:border-navy-700">
+          <Link key={h.href} href={h.href} className="min-h-32 rounded-xl border border-line bg-white p-5 hover:border-navy-700">
             <span className="block text-xl font-semibold">{h.title}</span>
-            <span className="mt-1 block text-[17px] text-ink-muted">{h.sub}</span>
+            <span className="mt-1 block text-lg text-ink-muted">{h.sub}</span>
           </Link>
         ))}
       </div>
-      <Link href="/moment" className="mt-3 flex items-center justify-between rounded-2xl border border-[#e5e2dc] bg-white p-5 hover:border-navy-700">
+      <Link href="/moment" className="mt-3 flex items-center justify-between rounded-xl border border-line bg-white p-5 hover:border-navy-700">
         <span>
           <span className="block text-xl font-semibold">Share a life moment</span>
-          <span className="mt-1 block text-[15px] text-ink-muted">Baby, wedding, promotion, loss</span>
+          <span className="mt-1 block text-base text-ink-muted">Baby, wedding, promotion, loss</span>
         </span>
         <ChevronRight className="size-5 text-ink-muted" />
       </Link>

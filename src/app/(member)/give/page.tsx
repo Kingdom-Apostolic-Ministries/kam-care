@@ -8,8 +8,8 @@ export default async function Give() {
   await requireMember()
   return (
     <div className="px-5 pt-10 lg:mx-auto lg:max-w-2xl">
-      <h1 className="font-serif text-[2rem] font-semibold">Give</h1>
-      <p className="mt-2 text-[17px] text-ink-muted">Giving happens in KAM&apos;s OneChurch giving portal.</p>
+      <h1 className="font-serif text-3xl font-semibold">Give</h1>
+      <p className="mt-2 text-lg text-ink-muted">Giving happens in KAM&apos;s OneChurch giving portal.</p>
       <a
         href="https://kam.onechurchsoftware.com"
         target="_blank"
@@ -18,7 +18,7 @@ export default async function Give() {
       >
         Open the giving portal <ExternalLink className="size-5" aria-hidden />
       </a>
-      <section className="mt-6 rounded-2xl border border-[#e5e2dc] bg-white p-6 text-[17px]">
+      <section className="mt-6 rounded-xl border border-line bg-white p-6 text-lg">
         <h2 className="text-xl font-semibold">Your care never depends on giving</h2>
         <p className="mt-2 text-ink-muted">
           Care teams never see what you give. If you allow it under Privacy, a pastor may notice a change in your

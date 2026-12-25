@@ -3,7 +3,7 @@ import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { addDays, fmtShort, todayISO } from '@/lib/dates'
-import { Bar, buttonClass, Card, CardHeader, Empty, inputClass, PageTitle, PastorsOnly, Pill } from '@/components/ui'
+import { Bar, buttonClass, Card, CardHeader, Empty, inputClass, PageTitle, PastorsOnly, Pill, linkButtonClass } from '@/components/ui'
 import { deleteRoleMapping, saveRoleMapping } from './actions'
 import { isOneChurchConfigured } from '@/lib/onechurch/client'
 import { errorText, searchGroups } from '@/lib/onechurch/sync'
@@ -118,7 +118,7 @@ export default async function SignalsPage({ searchParams }: { searchParams: Prom
               return (
                 <div key={id} className="rounded-lg bg-canvas p-3">
                   <p className="text-xs text-ink-muted">{name}</p>
-                  <p className="font-serif text-2xl font-semibold">{pct}%</p>
+                  <p className="text-2xl font-semibold">{pct}%</p>
                 </div>
               )
             })}
@@ -165,7 +165,7 @@ export default async function SignalsPage({ searchParams }: { searchParams: Prom
                     <td className="px-5 text-right">
                       <form action={deleteRoleMapping}>
                         <input type="hidden" name="ocGroupId" value={m.oc_group_id} />
-                        <button className="text-sm text-urgent hover:underline">Remove</button>
+                        <button className={linkButtonClass('urgent')}>Remove</button>
                       </form>
                     </td>
                   </tr>
@@ -178,7 +178,7 @@ export default async function SignalsPage({ searchParams }: { searchParams: Prom
           </div>
           <GroupFinder query={groupQuery} />
           <details className="mt-4 px-5">
-            <summary className="cursor-pointer text-sm font-medium text-navy-800">Add by group id instead</summary>
+            <summary className={linkButtonClass()}>Add by group id instead</summary>
           <form action={saveRoleMapping} className="mt-4 grid gap-3 sm:grid-cols-[120px_1fr_160px_auto_auto] sm:items-end">
             <label className="text-sm"><span className="mb-1 block font-medium">Group id</span><input name="ocGroupId" required inputMode="numeric" className={inputClass} /></label>
             <label className="text-sm"><span className="mb-1 block font-medium">Group name</span><input name="groupName" required className={inputClass} placeholder="Care Deacons" /></label>
@@ -191,7 +191,7 @@ export default async function SignalsPage({ searchParams }: { searchParams: Prom
                 <option value="member">Member</option>
               </select>
             </label>
-            <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-4" /> Admin <span className="text-ink-muted">(staff or pastor only)</span></label>
+            <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-5" /> Admin <span className="text-ink-muted">(staff or pastor only)</span></label>
             <button className={buttonClass('primary')}>Save mapping</button>
           </form>
           </details>
@@ -242,8 +242,8 @@ async function GroupFinder({ query }: { query: string }) {
                   <option value="staff">Staff</option>
                   <option value="pastor">Pastor</option>
                 </select>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="createTeam" defaultChecked className="size-4" /> Also make it a care team</label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-4" /> Admin <span className="text-ink-muted">(staff or pastor only)</span></label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="createTeam" defaultChecked className="size-5" /> Also make it a care team</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="grantsAdmin" className="size-5" /> Admin <span className="text-ink-muted">(staff or pastor only)</span></label>
                 <button className={buttonClass('primary', 'sm')}>Map group</button>
               </form>
             </li>

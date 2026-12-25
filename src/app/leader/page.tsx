@@ -46,7 +46,7 @@ export default async function LeaderHome() {
           <Logo size={52} />
           <span className="text-lg text-white/85">KAM Care · Leader</span>
         </div>
-        <h1 className="mt-5 font-serif text-[2rem] leading-tight font-semibold">
+        <h1 className="mt-5 font-serif text-3xl leading-tight font-semibold">
           {leaderTitle(v.title, v.displayName, v.firstName)}, you have {total} assignment{total === 1 ? '' : 's'}
         </h1>
         <p className="mt-1 text-lg text-white/80">
@@ -54,15 +54,15 @@ export default async function LeaderHome() {
         </p>
       </header>
 
-      <main className="-mt-8 space-y-5 rounded-t-3xl bg-canvas px-4 pt-6">
+      <main className="-mt-8 space-y-5 rounded-t-xl bg-canvas px-4 pt-6">
         {v.personId && <Inbox personId={v.personId} firstName={v.firstName} />}
         {youth && (
-          <Link href="/leader/youth" className="flex items-center justify-between rounded-2xl border border-[#e5e2dc] bg-white p-5 text-lg font-semibold hover:bg-canvas">
+          <Link href="/leader/youth" className="flex items-center justify-between rounded-xl border border-line bg-white p-5 text-lg font-semibold hover:bg-canvas">
             Youth & young adults <span aria-hidden>→</span>
           </Link>
         )}
         {!list.length && (
-          <p className="rounded-2xl border border-[#e5e2dc] bg-white p-6 text-[17px] text-ink-muted">
+          <p className="rounded-xl border border-line bg-white p-6 text-lg text-ink-muted">
             No open assignments right now. New ones will arrive here and by text.
           </p>
         )}
@@ -78,7 +78,7 @@ export default async function LeaderHome() {
         <NoticedForm />
         <CrisisCard title="If someone isn’t safe">Call 911 if they are in danger now, and stay on the line with them if you can. For thoughts of suicide, call 988 together. Then open the assignment and tap “Needs a pastor”.</CrisisCard>
         <form action="/auth/signout" method="post" className="pt-2 text-center">
-          <button className="min-h-11 rounded-full border border-line bg-white px-5 text-[15px] font-semibold text-ink-muted hover:text-ink">Sign out</button>
+          <button className="min-h-11 rounded-full border border-line bg-white px-5 text-base font-semibold text-ink-muted hover:text-ink">Sign out</button>
         </form>
       </main>
     </>

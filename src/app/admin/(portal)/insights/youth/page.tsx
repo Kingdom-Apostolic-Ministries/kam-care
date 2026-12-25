@@ -60,7 +60,7 @@ export default async function YouthPage({ searchParams }: { searchParams: Promis
       </Card>
 
       <Card className="mt-6 overflow-hidden">
-        <CardHeader title="Youth ministry team" subtitle="Follow-through on the tasks given to them" right={<span className="flex gap-4 text-sm text-navy-800"><Link href="/leader/youth" className="hover:underline">Youth leader view</Link><Link href="/admin/teams" className="hover:underline">Manage care teams</Link></span>} />
+        <CardHeader title="Youth ministry team" subtitle="Follow-through on the tasks given to them" right={<span className="flex gap-4 text-sm text-navy-800 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center lg:[&>a]:min-h-6"><Link href="/leader/youth" className="hover:underline">Youth leader view</Link><Link href="/admin/teams" className="hover:underline">Manage care teams</Link></span>} />
         {leaders.length ? <LeaderTable rows={leaders} range={range} /> : (
           <p className="px-5 pb-5 text-sm text-ink-muted">
             No youth leaders yet. On Care teams, edit a leader or team and tick “Youth ministry”. They show up here and get their own youth page.

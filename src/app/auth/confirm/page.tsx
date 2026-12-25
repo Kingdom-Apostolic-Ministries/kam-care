@@ -30,7 +30,7 @@ async function Body({ searchParams }: { searchParams: Search }) {
   return (
     <>
       <h1 className="mt-6 mb-2 font-serif text-3xl font-semibold">{copy.title}</h1>
-      <p className="mb-6 text-[15px] text-ink">{copy.body}</p>
+      <p className="mb-6 text-base text-ink">{copy.body}</p>
       <ConfirmForm tokenHash={tokenHash} type={type} label={copy.button} />
     </>
   )

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { RANGE_LABEL, type Range } from '@/lib/data/insights'
-import { cx } from '@/components/ui'
+import { cx, linkButtonClass } from '@/components/ui'
 
 const TABS = {
   overview: { href: '/admin/insights', label: 'Overview' },
@@ -18,11 +18,11 @@ const RANGES: { value: Range; label: string }[] = [
 export function InsightsHeader({ tab, range, subtitle }: { tab: keyof typeof TABS; range: Range; subtitle: string }) {
   return (
     <>
-      <Link href="/admin" className="text-sm text-navy-800 hover:underline">← Care queue</Link>
+      <Link href="/admin" className={linkButtonClass()}>← Care queue</Link>
       <header className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-3xl font-semibold tracking-tight">Insights</h1>
-          <p className="mt-1 text-[15px] text-ink-muted">{subtitle} · {RANGE_LABEL[range]}</p>
+          <p className="mt-1 text-base text-ink-muted">{subtitle} · {RANGE_LABEL[range]}</p>
         </div>
         <nav className="flex gap-2" aria-label="Time range">
           {RANGES.map((r) => (
@@ -32,7 +32,7 @@ export function InsightsHeader({ tab, range, subtitle }: { tab: keyof typeof TAB
               aria-current={r.value === range ? 'page' : undefined}
               className={cx(
                 'rounded-full border px-4 py-1.5 text-sm font-medium',
-                r.value === range ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-canvas',
+                r.value === range ? 'border-navy-800 bg-navy-800 text-white' : 'border-line bg-white text-ink hover:bg-canvas',
               )}
             >
               {r.label}

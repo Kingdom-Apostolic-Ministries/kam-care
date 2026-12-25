@@ -1,4 +1,5 @@
 'use client'
+import { linkButtonClass } from '@/components/ui'
 import { useActionState } from 'react'
 import { removeTeam, type FormState } from './actions'
 
@@ -13,7 +14,7 @@ export function RemoveLeader({ teamId, name, openTasks }: { teamId: string; name
       }}
     >
       <input type="hidden" name="teamId" value={teamId} />
-      <button disabled={pending} className="text-xs font-normal text-urgent hover:underline disabled:opacity-50">
+      <button disabled={pending} className={linkButtonClass('urgent')}>
         {pending ? 'Removing…' : 'Remove'}
       </button>
       {state.error && <p role="status" className="text-xs font-normal text-urgent">{state.error}</p>}

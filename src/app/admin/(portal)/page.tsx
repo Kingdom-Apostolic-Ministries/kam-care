@@ -139,7 +139,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
                 href={href(f.key)}
                 className={cx(
                   'inline-flex min-h-11 items-center rounded-full border px-4 text-sm lg:min-h-8 lg:px-3',
-                  filter === f.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-canvas',
+                  filter === f.key ? 'border-navy-800 bg-navy-800 text-white' : 'border-line bg-white text-ink hover:bg-canvas',
                 )}
               >
                 {f.label} · {queue.counts[f.key]}
@@ -159,13 +159,13 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               <li key={r.caseId} className={cx('grid gap-x-6 gap-y-4 px-5 py-5 lg:grid-cols-[minmax(0,1fr)_11rem_16.5rem]', r.safety && !isDone && 'border-l-4 border-l-urgent bg-urgent-bg/40')}>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Link href={`/admin/members/${r.personId}`} className="text-[17px] font-semibold hover:underline">{r.name}</Link>
+                    <Link href={`/admin/members/${r.personId}`} className="text-lg font-semibold hover:underline">{r.name}</Link>
                     {r.campusName && <span className="text-sm text-ink-muted">{r.campusName}</span>}
                     {r.safety ? <Pill tone="bad">Safety concern</Pill> : <UrgencyPill urgency={r.urgency} />}
                     {r.needsPastor && <Pill tone="bad">Needs a pastor</Pill>}
                     {r.sensitive && <SensitivePill />}
                   </div>
-                  <p className="mt-1.5 text-[15px]"><b>{r.actionTitle}</b>{r.actionDetail ? <span> · {r.actionDetail}</span> : null}</p>
+                  <p className="mt-1.5 text-base"><b>{r.actionTitle}</b>{r.actionDetail ? <span> · {r.actionDetail}</span> : null}</p>
                   <p className="mt-1 text-sm text-ink-muted">{r.why}</p>
                 </div>
                 <div>
@@ -206,7 +206,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
           )}
         </Card>
 
-      <h2 className="mt-10 mb-4 font-serif text-2xl font-semibold">This week at a glance</h2>
+      <h2 className="mt-10 mb-4 text-2xl font-semibold">This week at a glance</h2>
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         <Stat label="Members needing care" value={kpis.membersNeedingCare} sub={`${kpis.newThisWeek} new in the last 7 days`} />
@@ -232,7 +232,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
       {/* Life moments */}
       <Card className="mt-6 grid gap-6 p-5 lg:grid-cols-[1fr_15rem]">
         <div>
-          <h2 className="font-serif text-xl font-semibold">Life moments this week</h2>
+          <h2 className="text-lg font-semibold">Life moments this week</h2>
           <p className="mt-0.5 mb-4 text-sm text-ink-muted">
             From the member portal, OneChurch profile dates, care requests and opted-in social. Each type comes with its own care playbook.
           </p>
@@ -241,7 +241,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               <div key={t.type} className={cx('rounded-lg p-3', t.tone)}>
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-semibold">{t.label}</span>
-                  <span className="font-serif text-xl font-semibold">{momentCount(t.type)}</span>
+                  <span className="text-xl font-semibold">{momentCount(t.type)}</span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted">{t.summary}</p>
               </div>
@@ -249,7 +249,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
           </div>
         </div>
         <div>
-          <h3 className="mb-2 text-[15px] font-semibold">Coming up in the next 7 days</h3>
+          <h3 className="mb-2 text-base font-semibold">Coming up in the next 7 days</h3>
           {moments.upcoming.length === 0 && <p className="text-sm text-ink-muted">Nothing on the calendar this week.</p>}
           <ul className="divide-y divide-line">
             {moments.upcoming.map((m) => (
@@ -267,7 +267,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
 
       <div className="mt-6 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
           <Card className="p-5">
-            <h2 className="font-serif text-lg font-semibold">Care pulse by campus</h2>
+            <h2 className="text-lg font-semibold">Care pulse by campus</h2>
             <p className="mb-4 text-xs text-ink-muted">Average weekly check-in score, 0–100</p>
             <ul className="space-y-3">
               {pulse.map((p) => (
@@ -294,7 +294,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
           {giving && (
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-serif text-lg font-semibold">Giving insights</h2>
+                <h2 className="text-lg font-semibold">Giving insights</h2>
                 <PastorsOnly />
               </div>
               <ul className="divide-y divide-line text-sm">
@@ -306,7 +306,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
                   [giving.quiet, 'Long-time givers gone quiet', 'Flag with attendance; pastoral check-in'],
                 ].map(([n, title, hint]) => (
                   <li key={title as string} className="flex gap-3 py-2.5">
-                    <span className="w-8 shrink-0 font-serif text-xl font-semibold">{n}</span>
+                    <span className="w-8 shrink-0 text-xl font-semibold">{n}</span>
                     <span>
                       <span className="font-semibold">{title}</span>
                       <span className="block text-xs text-ink-muted">{hint}</span>
@@ -321,7 +321,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
           )}
 
           <Card className="p-5">
-            <h2 className="mb-3 font-serif text-lg font-semibold">Signal sources</h2>
+            <h2 className="mb-3 text-lg font-semibold">Signal sources</h2>
             <ul className="space-y-3 text-sm">
               {[
                 ['OneChurch attendance', 'Check-ins, streams, groups', sources.attendance ? 'Synced' : 'Waiting'],
@@ -351,7 +351,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               [outcomes.rating ?? '—', 'Member rating of care'],
             ].map(([n, label]) => (
               <div key={label}>
-                <p className="font-serif text-2xl font-semibold">{n}</p>
+                <p className="text-2xl font-semibold">{n}</p>
                 <p className="text-xs text-white/75">{label}</p>
               </div>
             ))}

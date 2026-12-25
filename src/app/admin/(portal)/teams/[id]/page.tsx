@@ -38,7 +38,7 @@ export default async function TeamAssignments({ params }: { params: Promise<{ id
         right={team.person_id && <Link href={`/admin/members/${team.person_id}`} className={buttonClass('secondary')}>View profile</Link>}
       />
       {notShown > 0 && (
-        <p className="mb-5 rounded-lg bg-navy-100 px-4 py-3 text-[15px] text-navy-900">
+        <p className="mb-5 rounded-lg bg-navy-100 px-4 py-3 text-base text-navy-900">
           {notShown} more {notShown === 1 ? 'assignment isn’t' : 'assignments aren’t'} listed{list.length < 200 ? ' because only pastors can see them' : ''}.
         </p>
       )}

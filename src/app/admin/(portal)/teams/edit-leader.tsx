@@ -1,6 +1,6 @@
 'use client'
 import { useActionState, useState, type ChangeEvent } from 'react'
-import { Button, Field, inputClass } from '@/components/ui'
+import { Button, Field, inputClass, linkButtonClass } from '@/components/ui'
 import type { PersonAccess } from '@/lib/accounts'
 import { CAMPUS_LABELS } from '@/lib/types'
 import { updateLeader, type FormState } from './actions'
@@ -29,7 +29,7 @@ export function EditLeader(props: Props) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-xs font-normal text-navy-800 hover:underline" aria-label={`Edit ${props.name}`}>Edit</button>
+      <button type="button" onClick={() => setOpen(true)} className={linkButtonClass()} aria-label={`Edit ${props.name}`}>Edit</button>
       {open && <EditDialog {...props} close={() => setOpen(false)} />}
     </>
   )
@@ -68,7 +68,7 @@ function EditDialog({ team, personId, name, access, isSelf, viewerIsPastor, clos
   return (
     <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 text-sm font-normal sm:items-center" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <form action={action} className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6 shadow-xl">
-        <h2 id={titleId} className="font-serif text-xl font-semibold">Edit {name}</h2>
+        <h2 id={titleId} className="text-lg font-semibold">Edit {name}</h2>
         {team ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <input type="hidden" name="teamId" value={team.id} />
@@ -83,7 +83,7 @@ function EditDialog({ team, personId, name, access, isSelf, viewerIsPastor, clos
             <Field label="Weekly limit" hint="Open tasks before they count as full."><input {...bind('capacity')} type="number" min={1} max={200} required /></Field>
             <Field label="Gifted for" hint="Comma separated, e.g. hospital, seniors, men" className="sm:col-span-2"><input {...bind('gifted')} maxLength={200} /></Field>
             <label className="flex items-start gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" name="servesYouth" checked={servesYouth} onChange={(e) => setServesYouth(e.target.checked)} className="mt-0.5 size-4 accent-navy-800" />
+              <input type="checkbox" name="servesYouth" checked={servesYouth} onChange={(e) => setServesYouth(e.target.checked)} className="mt-0.5 size-5 accent-navy-800" />
               <span>Youth ministry<span className="block text-xs text-ink-muted">Care leaders here can open the youth page, which names minors at this campus.</span></span>
             </label>
           </div>

@@ -98,7 +98,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           ))}
         </ul>
         <table className="hidden w-full min-w-[720px] text-sm md:table">
-          <thead className="bg-canvas text-left text-[11px] tracking-wide text-ink-muted uppercase">
+          <thead className="bg-canvas text-left text-xs tracking-wide text-ink-muted uppercase">
             <tr>
               <th className="px-5 py-2.5 font-semibold">Member</th>
               <th className="px-3 py-2.5 font-semibold">Campus</th>

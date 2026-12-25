@@ -12,7 +12,7 @@ import { TaskOutcome } from '../../task-outcome'
 
 export const metadata: Metadata = { title: 'Assignment' }
 
-const card = 'rounded-2xl border border-[#e5e2dc] bg-white p-6'
+const card = 'rounded-xl border border-line bg-white p-6'
 const OUTCOME: Record<string, string> = { reached: 'reached', left_message: 'left a message', needs_pastor: 'asked for a pastor' }
 
 /** One assignment. Shows the task and the leader's own log, never the member's file. */
@@ -45,11 +45,11 @@ export default async function LeaderTask({ params }: { params: Promise<{ id: str
   return (
     <>
       <header className="gold-rule bg-navy-900 px-6 pt-6 pb-14 text-white">
-        <Link href="/leader" className="-ml-2 inline-block rounded-lg px-2 py-2 text-[17px] text-white/85 hover:text-white">← My assignments</Link>
-        <h1 className="mt-2 font-serif text-[2rem] leading-tight font-semibold">{open ? name : 'Finished'}</h1>
+        <Link href="/leader" className="-ml-2 inline-block rounded-lg px-2 py-2 text-lg text-white/85 hover:text-white">← My assignments</Link>
+        <h1 className="mt-2 font-serif text-3xl leading-tight font-semibold">{open ? name : 'Finished'}</h1>
         <p className="mt-1 text-lg text-white/80">{t.title}{t.subtitle ? ` · ${t.subtitle}` : ''}</p>
       </header>
-      <main className="-mt-8 space-y-5 rounded-t-3xl bg-canvas px-4 pt-6 lg:mx-auto lg:max-w-2xl">
+      <main className="-mt-8 space-y-5 rounded-t-xl bg-canvas px-4 pt-6 lg:mx-auto lg:max-w-2xl">
         {!open ? (
           <section className={card} role="status">
             <p className="text-lg">This assignment is finished. Thank you for caring for them.</p>
@@ -59,13 +59,13 @@ export default async function LeaderTask({ params }: { params: Promise<{ id: str
           <>
             <section className={card}>
               {t.sensitive && (
-                <p className="mb-4 flex items-center gap-2 rounded-lg bg-navy-100 px-4 py-3 text-[17px] text-navy-900">
+                <p className="mb-4 flex items-center gap-2 rounded-lg bg-navy-100 px-4 py-3 text-lg text-navy-900">
                   <Lock className="size-5 shrink-0" aria-hidden /> Private. Please don’t share this with anyone.
                 </p>
               )}
               <h2 className="text-lg font-semibold">What to do</h2>
               <p className="mt-1 text-lg whitespace-pre-line">{t.instructions ?? 'Check in and listen first. No other instructions were added.'}</p>
-              <dl className="mt-4 space-y-1.5 text-[16px]">
+              <dl className="mt-4 space-y-1.5 text-base">
                 <div className="flex justify-between gap-4"><dt className="text-ink-muted">Due</dt><dd className={cx('text-right font-semibold', t.due_on < today && 'text-urgent')}>{fmtShort(t.due_on)} · {dueLabel(t.due_on, today)}</dd></div>
                 <div className="flex justify-between gap-4"><dt className="text-ink-muted">Given to</dt><dd className="text-right">{team?.kind === 'team' ? team.name : 'You'}</dd></div>
                 <div className="flex justify-between gap-4"><dt className="text-ink-muted">Assigned</dt><dd className="text-right">{fmtShort(t.created_at)}</dd></div>
@@ -77,10 +77,10 @@ export default async function LeaderTask({ params }: { params: Promise<{ id: str
                     <a href={`sms:${person.phone}`} className="flex items-center justify-center gap-2 rounded-xl border border-navy-800 py-3.5 text-lg font-semibold text-navy-800 hover:bg-navy-50"><MessageCircle className="size-5" aria-hidden /> Text</a>
                   </>
                 ) : (
-                  <p className="col-span-2 text-[16px] text-ink-muted">No phone number on file. Ask the church office.</p>
+                  <p className="col-span-2 text-base text-ink-muted">No phone number on file. Ask the church office.</p>
                 )}
               </div>
-              {t.outcome === 'needs_pastor' && <p className="mt-4 rounded-lg bg-canvas px-4 py-3 text-[16px]">A pastor has been asked to step in. You can still log how it goes.</p>}
+              {t.outcome === 'needs_pastor' && <p className="mt-4 rounded-lg bg-canvas px-4 py-3 text-base">A pastor has been asked to step in. You can still log how it goes.</p>}
               <TaskOutcome taskId={t.id} taskType={t.task_type} name={name} handedOff={t.outcome === 'needs_pastor'} />
             </section>
 
@@ -89,13 +89,13 @@ export default async function LeaderTask({ params }: { params: Promise<{ id: str
               {log?.length ? (
                 <ul className="mt-2 divide-y divide-line">
                   {log.map((l) => (
-                    <li key={l.id} className="flex justify-between gap-4 py-2.5 text-[16px]">
+                    <li key={l.id} className="flex justify-between gap-4 py-2.5 text-base">
                       <span>{CHANNEL_LABELS[l.channel]}{l.outcome ? `, ${OUTCOME[l.outcome]}` : ''}</span>
                       <span className="shrink-0 text-ink-muted">{fmtShort(l.occurred_at)}</span>
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-1 text-[16px] text-ink-muted">Nothing yet for this assignment.</p>}
+              ) : <p className="mt-1 text-base text-ink-muted">Nothing yet for this assignment.</p>}
             </section>
 
             {!!others?.length && (
@@ -104,7 +104,7 @@ export default async function LeaderTask({ params }: { params: Promise<{ id: str
                 <ul className="mt-2 divide-y divide-line">
                   {others.map((o) => (
                     <li key={o.id}>
-                      <Link href={`/leader/tasks/${o.id}`} className="flex min-h-12 items-center justify-between gap-4 py-2.5 text-[16px] hover:underline">
+                      <Link href={`/leader/tasks/${o.id}`} className="flex min-h-12 items-center justify-between gap-4 py-2.5 text-base hover:underline">
                         <span className="font-semibold">{o.title}</span><span className="shrink-0 text-ink-muted">{dueLabel(o.due_on, today)} →</span>
                       </Link>
                     </li>

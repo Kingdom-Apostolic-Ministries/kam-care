@@ -81,7 +81,7 @@ export function Composer({ groups, initialPeople }: { groups: Group[]; initialPe
         <div className="grid gap-2 sm:grid-cols-3">
           {CHANNELS.map((c) => (
             <label key={c.value} className={cx('flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm', channels.includes(c.value) ? 'border-navy-700 bg-navy-50' : 'border-line')}>
-              <input type="checkbox" checked={channels.includes(c.value)} onChange={() => toggle(channels, setChannels, c.value)} className="mt-0.5" />
+              <input type="checkbox" checked={channels.includes(c.value)} onChange={() => toggle(channels, setChannels, c.value)} className="mt-0.5 size-5 shrink-0 accent-navy-800" />
               <span><b className="block">{c.label}</b><span className="text-ink-muted">{c.hint}</span></span>
             </label>
           ))}

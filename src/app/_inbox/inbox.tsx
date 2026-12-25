@@ -24,13 +24,13 @@ export async function Inbox({ personId, firstName, className }: { personId: stri
   return (
     <section className={className} aria-label="Messages from your church">
       {messages.map((m) => (
-        <article key={m.id} className="mb-3 rounded-2xl border border-gold-500/40 bg-white p-5">
+        <article key={m.id} className="mb-3 rounded-xl border border-gold-500/40 bg-white p-5">
           <p className="text-sm font-semibold tracking-[0.12em] text-high uppercase">Message · {fmtShort(m.created_at)}</p>
           <h2 className="mt-1 text-xl font-semibold">{fillTemplate(m.subject, vars)}</h2>
-          <p className="mt-2 text-[17px] whitespace-pre-line">{fillTemplate(m.body, vars)}</p>
+          <p className="mt-2 text-lg whitespace-pre-line">{fillTemplate(m.body, vars)}</p>
           <form action={markMessageRead} className="mt-3">
             <input type="hidden" name="id" value={m.id} />
-            <button className="rounded-full bg-navy-100 px-4 py-2 text-[15px] font-semibold text-navy-900 hover:opacity-85">Got it</button>
+            <button className="rounded-full bg-navy-100 px-4 py-2 text-base font-semibold text-navy-900 hover:opacity-85">Got it</button>
           </form>
         </article>
       ))}

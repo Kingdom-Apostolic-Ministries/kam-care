@@ -28,11 +28,11 @@ export function TaskOutcome({ taskId, taskType, name, handedOff }: { taskId: str
       <input type="hidden" name="task_id" value={taskId} />
       <input type="hidden" name="task_type" value={taskType} />
       <input type="hidden" name="outcome" value={picked ?? ''} />
-      <p className="mb-2 text-[16px] font-semibold">How did it go?</p>
+      <p className="mb-2 text-base font-semibold">How did it go?</p>
       {choice ? (
         <div className="rounded-xl bg-canvas p-4" role="group" aria-label={choice.label}>
           <p className="text-lg font-semibold">{choice.label}</p>
-          <p className="mt-0.5 text-[16px] text-ink-muted">{choice.confirm}</p>
+          <p className="mt-0.5 text-base text-ink-muted">{choice.confirm}</p>
           <div className="mt-3 flex flex-wrap gap-2.5">
             <button disabled={pending} className={cx(buttonClass('primary', 'lg'), 'grow')}>{pending ? 'Saving…' : choice.button}</button>
             <button type="button" disabled={pending} onClick={() => setPicked(null)} className={buttonClass('secondary', 'lg')}>Go back</button>
@@ -41,14 +41,14 @@ export function TaskOutcome({ taskId, taskType, name, handedOff }: { taskId: str
       ) : (
         <div className="grid grid-cols-2 gap-2.5">
           {options.map((o) => (
-            <button key={o.value} type="button" onClick={() => setPicked(o.value)} className={cx('min-h-12 rounded-xl border px-3 py-3 text-[17px] font-semibold hover:opacity-85', o.value === 'needs_pastor' && 'col-span-2', o.cls)}>
+            <button key={o.value} type="button" onClick={() => setPicked(o.value)} className={cx('min-h-12 rounded-xl border px-3 py-3 text-lg font-semibold hover:opacity-85', o.value === 'needs_pastor' && 'col-span-2', o.cls)}>
               {o.label}
             </button>
           ))}
         </div>
       )}
-      {state?.error && <p role="alert" className="mt-3 text-[16px] text-urgent">{state.error}</p>}
-      {state?.ok && !picked && <p role="status" className="mt-3 text-[16px] text-ok">{state.ok}</p>}
+      {state?.error && <p role="alert" className="mt-3 text-base text-urgent">{state.error}</p>}
+      {state?.ok && !picked && <p role="status" className="mt-3 text-base text-ok">{state.ok}</p>}
     </form>
   )
 }

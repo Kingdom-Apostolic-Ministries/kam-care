@@ -1,6 +1,6 @@
 'use client'
 import { useActionState, useState } from 'react'
-import { Button, buttonClass, cx, inputClass } from '@/components/ui'
+import { Button, buttonClass, cx, inputClass, linkButtonClass } from '@/components/ui'
 import {
   registerWebhooksAction, rejectMatch, resolveMatch, runReconcile, searchPeople, setWriteBack, testConnection,
   type ActionResult, type PersonHit,
@@ -69,7 +69,7 @@ export function MatchReview({ reviewId, label, reason, candidates }: { reviewId:
           {options.length > 0 ? (
             <ul className="space-y-2">
               {options.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 rounded-md bg-white px-3 py-2">
+                <li key={p.id} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2">
                   <span className="text-sm">
                     <span className="font-medium">{p.name}</span>
                     <span className="block text-xs text-ink-muted">{p.detail}</span>
@@ -87,7 +87,7 @@ export function MatchReview({ reviewId, label, reason, candidates }: { reviewId:
           )}
           <form action={rejectMatch}>
             <input type="hidden" name="reviewId" value={reviewId} />
-            <button className="text-xs text-urgent hover:underline">Not a KAM member · reject sign-in</button>
+            <button className={linkButtonClass('urgent')}>Not a KAM member · reject sign-in</button>
           </form>
         </div>
       )}

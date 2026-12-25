@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { PickedTick } from '@/components/ui'
 import { submitPractical } from '../actions'
 import { StickySubmit, optionCardClass, textareaClass } from '../parts'
 import { SubmitButton } from '../submit-button'
@@ -29,18 +30,19 @@ export function HelpForm() {
                 className="sr-only"
                 onChange={(e) => setPicked((p) => (e.target.checked ? [...p, i.value] : p.filter((x) => x !== i.value)))}
               />
-              <span className="block text-xl font-semibold">{i.title}</span>
-              <span className="mt-1 block text-[16px] text-ink-muted">{i.sub}</span>
+              <PickedTick className="top-3 right-3 size-5 text-navy-800" />
+              <span className="block pr-4 text-xl font-semibold">{i.title}</span>
+              <span className="mt-1 block text-base text-ink-muted">{i.sub}</span>
             </label>
           ))}
         </div>
       </fieldset>
       <label className="mt-6 block">
-        <span className="mb-3 block text-[17px] font-semibold">Anything we should know?</span>
+        <span className="mb-3 block text-lg font-semibold">Anything we should know?</span>
         <textarea name="body" rows={3} maxLength={2000} className={textareaClass} />
       </label>
       <label className="mt-6 block">
-        <span className="mb-3 block text-[17px] font-semibold">Best way to reach you</span>
+        <span className="mb-3 block text-lg font-semibold">Best way to reach you</span>
         <select name="contact_pref" defaultValue="text" className={textareaClass + ' py-3'}>
           <option value="text">Text me</option>
           <option value="call">Call me</option>

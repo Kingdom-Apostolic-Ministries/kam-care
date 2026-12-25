@@ -45,7 +45,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
       </div>
 
       <section className="mt-6 rounded-xl bg-navy-900 p-5 text-white">
-        <h2 className="font-serif text-xl font-semibold">What the data suggests</h2>
+        <h2 className="text-lg font-semibold">What the data suggests</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           {[
             { label: 'Capacity', ...(d.suggestions.capacity ?? { headline: 'No first-touch data yet.', body: 'Once cases get their first touch, this shows which campus needs more leaders.' }) },
@@ -128,24 +128,24 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
           <dl className="grid grid-cols-1 gap-5 px-5 sm:grid-cols-2">
             <div>
               <dt className="sr-only">Lapsed members back</dt>
-              <dd className="font-serif text-3xl font-semibold">{pct(d.outcomes.lapsedBack)}</dd>
+              <dd className="text-3xl font-semibold">{pct(d.outcomes.lapsedBack)}</dd>
               <dd className="mt-1 text-sm text-ink-muted">of lapsed members back within 60 days of a care call</dd>
             </div>
             <div>
               <dt className="sr-only">Families helped</dt>
-              <dd className="font-serif text-3xl font-semibold">{d.outcomes.families}</dd>
+              <dd className="text-3xl font-semibold">{d.outcomes.families}</dd>
               <dd className="mt-1 text-sm text-ink-muted">families helped through Food Pantries and Holiday Assistance</dd>
             </div>
             <div>
               <dt className="sr-only">Check-in lift</dt>
-              <dd className="font-serif text-3xl font-semibold">
+              <dd className="text-3xl font-semibold">
                 {d.outcomes.lift === null ? '—' : `${d.outcomes.lift >= 0 ? '+' : '−'}${Math.abs(Math.round(d.outcomes.lift))} pts`}
               </dd>
               <dd className="mt-1 text-sm text-ink-muted">average check-in lift two weeks after contact</dd>
             </div>
             <div>
               <dt className="sr-only">Care rating</dt>
-              <dd className="font-serif text-3xl font-semibold">{d.outcomes.rating === null ? '—' : `${d.outcomes.rating.toFixed(1)} / 5`}</dd>
+              <dd className="text-3xl font-semibold">{d.outcomes.rating === null ? '—' : `${d.outcomes.rating.toFixed(1)} / 5`}</dd>
               <dd className="mt-1 text-sm text-ink-muted">members&apos; rating of the care they received</dd>
             </div>
           </dl>

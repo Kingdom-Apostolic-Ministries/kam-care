@@ -32,7 +32,7 @@ function Tabs({ path }: { path: string }) {
           <Link
             key={t.href}
             href={t.href}
-            className={clsx('flex flex-col items-center gap-1 pt-2.5 pb-2 text-center text-sm lg:flex-row lg:justify-center lg:gap-2 lg:py-4 lg:text-[15px]', path.startsWith(t.href) ? 'font-semibold text-navy-800' : 'text-ink-muted')}
+            className={clsx('flex flex-col items-center gap-1 pt-2.5 pb-2 text-center text-sm lg:flex-row lg:justify-center lg:gap-2 lg:py-4 lg:text-base', path.startsWith(t.href) ? 'font-semibold text-navy-800' : 'text-ink-muted')}
             aria-current={path.startsWith(t.href) ? 'page' : undefined}
           >
             <t.Icon className="size-6 lg:size-5" aria-hidden />

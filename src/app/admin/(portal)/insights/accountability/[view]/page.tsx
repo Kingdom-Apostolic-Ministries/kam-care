@@ -57,13 +57,13 @@ export default async function AccountabilityList({ params, searchParams }: { par
       <Link href={`/admin/insights/accountability?range=${range}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Accountability</Link>
       <PageTitle title={v.title} subtitle={`${v.about} · ${v.now ? 'right now' : RANGE_LABEL[range]}`} />
       {team && (
-        <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]">
+        <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
           <span>Showing <Link href={`/admin/teams/${team.id}`} className="font-semibold text-navy-800 underline underline-offset-2">{team.name}</Link></span>
           <Link href={`/admin/insights/accountability/${view}?range=${range}`} className="text-navy-800 hover:underline">Show everyone</Link>
         </p>
       )}
       {hidden > 0 && (
-        <p className="mb-5 rounded-lg bg-navy-100 px-4 py-3 text-[15px] text-navy-900">
+        <p className="mb-5 rounded-lg bg-navy-100 px-4 py-3 text-base text-navy-900">
           {hidden} of {ids.length} {hidden === 1 ? 'isn’t' : 'aren’t'} listed because only pastors can see {hidden === 1 ? 'it' : 'them'}.
         </p>
       )}
@@ -74,7 +74,7 @@ export default async function AccountabilityList({ params, searchParams }: { par
               <li key={i.id}>
                 <Link href={`/admin/members/${i.personId}`} className="flex min-h-16 items-center gap-3 px-5 py-3.5 hover:bg-canvas focus-visible:-outline-offset-2">
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2"><span className="text-[17px] font-semibold">{i.name}</span>{i.tag}</span>
+                    <span className="flex flex-wrap items-center gap-2"><span className="text-lg font-semibold">{i.name}</span>{i.tag}</span>
                     <span className="block text-sm text-ink-muted">{i.what}</span>
                   </span>
                   <span className={cx('max-w-36 shrink-0 text-right text-sm', i.bad ? 'font-semibold text-urgent' : 'text-ink-muted')}>{i.note}</span>

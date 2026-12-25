@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useEffect, useState, useTransition } from 'react'
 import { Eye } from 'lucide-react'
-import { buttonClass, inputClass } from '@/components/ui'
+import { buttonClass, inputClass, linkButtonClass } from '@/components/ui'
 import { findPeople, reportNoticed, type FoundPerson } from './actions'
 
 const WHAT = [
@@ -56,30 +56,30 @@ export function NoticedForm() {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-[#e5e2dc] bg-white p-5 text-left hover:bg-canvas">
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-xl border border-line bg-white p-5 text-left hover:bg-canvas">
         <Eye className="size-6 shrink-0 text-navy-800" aria-hidden />
         <span>
           <span className="block text-lg font-semibold">Noticed something?</span>
-          <span className="block text-[15px] text-ink-muted">A new baby, a hospital stay, a new job… on social media or anywhere.</span>
+          <span className="block text-base text-ink-muted">A new baby, a hospital stay, a new job… on social media or anywhere.</span>
         </span>
       </button>
     )
   }
 
   return (
-    <form action={action} className="space-y-4 rounded-2xl border border-[#e5e2dc] bg-white p-5">
+    <form action={action} className="space-y-4 rounded-xl border border-line bg-white p-5">
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-xl font-semibold">Noticed something?</h2>
         <button type="button" onClick={() => setOpen(false)} className="text-sm text-ink-muted hover:text-ink">Close</button>
       </div>
-      {state?.ok && <p className="rounded-lg bg-ok-bg px-3 py-2 text-[15px] text-ok" role="status">Thank you. It&apos;s with the care team now.</p>}
+      {state?.ok && <p className="rounded-lg bg-ok-bg px-3 py-2 text-base text-ok" role="status">Thank you. It&apos;s with the care team now.</p>}
 
       <div>
-        <label htmlFor="noticed-person" className="mb-1 block text-[15px] font-semibold">Who</label>
+        <label htmlFor="noticed-person" className="mb-1 block text-base font-semibold">Who</label>
         {picked ? (
           <div className="flex items-center justify-between rounded-lg border border-line bg-canvas px-3 py-2.5">
-            <span className="text-[17px]">{picked.display_name}{picked.campus ? <span className="text-ink-muted"> · {picked.campus}</span> : null}</span>
-            <button type="button" onClick={() => setPicked(null)} className="text-sm font-semibold text-navy-800">Change</button>
+            <span className="text-lg">{picked.display_name}{picked.campus ? <span className="text-ink-muted"> · {picked.campus}</span> : null}</span>
+            <button type="button" onClick={() => setPicked(null)} className={linkButtonClass()}>Change</button>
           </div>
         ) : (
           <>
@@ -88,13 +88,13 @@ export function NoticedForm() {
               <ul className="mt-1 divide-y divide-line rounded-lg border border-line">
                 {results.map((p) => (
                   <li key={p.id}>
-                    <button type="button" onClick={() => setPicked(p)} className="w-full px-3 py-2.5 text-left text-[16px] hover:bg-canvas">
+                    <button type="button" onClick={() => setPicked(p)} className="w-full px-3 py-2.5 text-left text-base hover:bg-canvas">
                       {p.display_name}{p.campus ? <span className="text-ink-muted"> · {p.campus}</span> : null}
                     </button>
                   </li>
                 ))}
                 {!results.length && (
-                  <li className={'px-3 py-2.5 text-[15px] ' + (searchError ? 'text-urgent' : 'text-ink-muted')}>
+                  <li className={'px-3 py-2.5 text-base ' + (searchError ? 'text-urgent' : 'text-ink-muted')}>
                     {searching || searchedFor !== q ? 'Searching…' : searchError ?? 'No one found by that name.'}
                   </li>
                 )}
@@ -107,7 +107,7 @@ export function NoticedForm() {
       </div>
 
       <label className="block">
-        <span className="mb-1 block text-[15px] font-semibold">What happened</span>
+        <span className="mb-1 block text-base font-semibold">What happened</span>
         <select name="type" required defaultValue="" className={inputClass + ' py-3 text-base'}>
           <option value="" disabled>Choose one</option>
           {WHAT.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
@@ -115,7 +115,7 @@ export function NoticedForm() {
       </label>
 
       <label className="block">
-        <span className="mb-1 block text-[15px] font-semibold">Where you saw it</span>
+        <span className="mb-1 block text-base font-semibold">Where you saw it</span>
         <select name="where" required defaultValue="" className={inputClass + ' py-3 text-base'}>
           <option value="" disabled>Choose one</option>
           {WHERE.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
@@ -123,12 +123,12 @@ export function NoticedForm() {
       </label>
 
       <label className="block">
-        <span className="mb-1 block text-[15px] font-semibold">Anything to add <span className="font-normal text-ink-muted">(optional)</span></span>
+        <span className="mb-1 block text-base font-semibold">Anything to add <span className="font-normal text-ink-muted">(optional)</span></span>
         <textarea name="note" rows={2} maxLength={500} placeholder="e.g. Her mother is at Methodist Hospital" className={inputClass + ' text-base'} />
       </label>
 
-      {state?.error && <p className="text-[15px] text-urgent" role="alert">{state.error}</p>}
-      <button disabled={saving || !picked} className={buttonClass('primary', 'lg') + ' w-full rounded-xl'}>{saving ? 'Sending…' : 'Send to the care team'}</button>
+      {state?.error && <p className="text-base text-urgent" role="alert">{state.error}</p>}
+      <button disabled={saving || !picked} className={buttonClass('primary', 'lg') + ' w-full'}>{saving ? 'Sending…' : 'Send to the care team'}</button>
       <p className="text-sm text-ink-muted">Only share what the person shared themselves. Pastors decide who follows up.</p>
     </form>
   )
