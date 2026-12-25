@@ -110,7 +110,7 @@ After changing a migration: `npm run db:reset && npm run db:types`.
 4. Deploy. The cron jobs in `vercel.json` register automatically:
    - `reconcile` at 2 AM Eastern: people, roles, giving patterns
    - `engine` at 6 AM Eastern: milestones, missed Sundays, shut-in visits, care scores
-   - `escalate` hourly: new-task alerts, overdue nudges, 48-hour escalation, sign-in reminders
+   - `escalate` hourly: new-task alerts, 48-hour escalation, and once a day at the chosen time, overdue nudges and sign-in reminders
    - `attendance` every 30 minutes: attendance in slices of 250 people
 
 ### 3. OneChurch
@@ -182,10 +182,11 @@ Sent by email (Resend) and, once Twilio is configured, by text. Code: `src/lib/c
 | Notification | When | To |
 |---|---|---|
 | New task | A task is created due within two days, comes due, or is reassigned | Everyone behind the assigned care team |
-| Overdue nudge | Once a task is `nudge_after_hours` (24) past due, and again after each escalation; one email per person listing all their overdue tasks | Same |
-| Sign-in reminder | Every `login_reminder_days` (7) while they hold open tasks and have never signed in | Leaders whose care leader, staff or pastor role is waiting for their first sign-in |
+| Overdue nudge | In the daily send, once a task is `nudge_after_hours` (24) past due, and again after each escalation; one email per person listing all their overdue tasks | Same |
+| Sign-in reminder | In the daily send, every `login_reminder_days` (7) while they hold open tasks and have never signed in | Leaders whose care leader, staff or pastor role is waiting for their first sign-in |
 
-- Nudges and sign-in reminders wait for 8 AM–8 PM Eastern and are skipped entirely until `RESEND_API_KEY` is set. New-task alerts send right away.
+- **Daily send:** nudges and sign-in reminders go out together once a day at `notify_send_hour` (default 9 AM Eastern). If that hour's run is missed, the next hourly run catches up the same day. Skipped entirely until `RESEND_API_KEY` is set. New-task alerts send right away, at any hour.
+- **Settings:** admins change the send time, the nudge threshold and the reminder interval under **Message templates → Leader notifications**. Other staff see them read-only.
 - **Private tasks** never put the member's name or the task in a message: it reads "A private care task".
 - `tasks.notified_at` is stamped only when a message was delivered, so a task no longer looks notified when nobody heard.
 - Every message is written to `notification_log` (kind, person, tasks, channel, delivery status), readable by staff.

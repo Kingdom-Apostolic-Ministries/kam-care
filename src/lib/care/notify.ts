@@ -10,8 +10,9 @@ import { sendEmail, sendSms, type DeliveryStatus } from '@/lib/messaging'
  *   - New assignment: right away, when a task is created due within two days, comes due, or is reassigned.
  *   - Overdue nudge: once a task is `nudge_after_hours` past due, and again after each escalation.
  *   - Sign-in reminder: leaders who hold open tasks but have never signed in, every `login_reminder_days`.
- * Nudges and reminders wait for daytime in the church's time zone. Every message is written to
- * notification_log. Private (sensitive) tasks never put the member's name or the task in a message.
+ * Nudges and reminders go out together once a day, at `notify_send_hour` in the church's time zone
+ * (set on Message templates). Every message is written to notification_log. Private (sensitive) tasks
+ * never put the member's name or the task in a message.
  */
 
 type Db = SupabaseClient<Database>
@@ -20,18 +21,43 @@ type Recipient = { personId: string; firstName: string | null; email: string | n
 type TaskLine = { id: string; title: string; due_on: string; sensitive: boolean; first: string | null }
 
 const LEADER_ROLES = new Set(['care_leader', 'staff', 'pastor'])
-const DAY_START = 8
-const DAY_END = 20
+
+/** Daily send time (hour, church time) when none is set, and the hours staff may choose from. */
+export const DEFAULT_SEND_HOUR = 9
+export const SEND_HOURS = { min: 5, max: 21 }
+const DAILY_MARKER = 'notify_daily_sent_on'
 
 async function setting<T>(db: Db, key: string, fallback: T): Promise<T> {
   const { data } = await db.from('app_settings').select('value').eq('key', key).maybeSingle()
   return (data?.value as T) ?? fallback
 }
 
-/** 8 AM to 8 PM in the church's time zone. Reminders wait for it; new assignments don't. */
-export function isDaytime(now = new Date()) {
-  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: CHURCH_TZ, hour: 'numeric', hourCycle: 'h23' }).format(now))
-  return hour >= DAY_START && hour < DAY_END
+/** The current hour (0–23) in the church's time zone. */
+export function churchHour(now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone: CHURCH_TZ, hour: 'numeric', hourCycle: 'h23' }).format(now))
+}
+
+/** "9 AM", "12 PM", "6 PM". */
+export function hourLabel(hour: number) {
+  const h = hour % 12 || 12
+  return `${h} ${hour < 12 ? 'AM' : 'PM'}`
+}
+
+/** The notification settings, with defaults for any not saved yet. */
+export async function notificationSettings(db: Db) {
+  const { data } = await db
+    .from('app_settings')
+    .select('key, value')
+    .in('key', ['notify_send_hour', 'nudge_after_hours', 'login_reminder_days', 'escalate_after_hours', DAILY_MARKER])
+  const v = new Map((data ?? []).map((r) => [r.key, r.value]))
+  const num = (k: string, d: number) => (typeof v.get(k) === 'number' ? (v.get(k) as number) : d)
+  return {
+    sendHour: num('notify_send_hour', DEFAULT_SEND_HOUR),
+    nudgeAfterHours: num('nudge_after_hours', 24),
+    loginReminderDays: num('login_reminder_days', 7),
+    escalateAfterHours: num('escalate_after_hours', 48),
+    lastSentOn: typeof v.get(DAILY_MARKER) === 'string' ? (v.get(DAILY_MARKER) as string) : null,
+  }
 }
 
 /** "due today", "due tomorrow", "due Fri", "3 days overdue". */
@@ -152,9 +178,7 @@ export async function notifyTaskAssigned(db: Db, taskId: string) {
 // ─── Overdue nudge ──────────────────────────────────────────────────────────
 
 /** One email per person listing their overdue tasks. Each task is nudged once per escalation step. */
-export async function sendOverdueNudges(db: Db) {
-  if (!env.resend.apiKey) return { skipped: 'email_not_configured' }
-  if (!isDaytime()) return { skipped: 'night' }
+async function sendOverdueNudges(db: Db) {
   const hours = await setting(db, 'nudge_after_hours', 24)
   const today = todayISO()
   // Same day math as escalateOverdue, so the nudge lands a day before the task escalates.
@@ -208,9 +232,7 @@ export async function sendOverdueNudges(db: Db) {
  * have a leader role waiting for their first sign-in; the rest would sign in as members and still
  * see nothing, so they're counted (needsRole) for staff to grant the role on Care teams.
  */
-export async function sendLoginReminders(db: Db) {
-  if (!env.resend.apiKey) return { skipped: 'email_not_configured' }
-  if (!isDaytime()) return { skipped: 'night' }
+async function sendLoginReminders(db: Db) {
   const days = await setting(db, 'login_reminder_days', 7)
 
   const { data: tasks, error } = await db
@@ -263,4 +285,23 @@ export async function sendLoginReminders(db: Db) {
     if (await deliver(db, 'login_reminder', r, taskIds, 'Your care tasks are waiting in KAM Care', text)) emails++
   }
   return { emails, needsRole }
+}
+
+// ─── Daily send ─────────────────────────────────────────────────────────────
+
+/**
+ * Runs from the hourly cron. Once a day, at or after the chosen hour (church time), sends the
+ * overdue nudges and sign-in reminders together. If that hour's run is missed, the next hourly run
+ * catches up the same day. Skipped entirely until email is configured.
+ */
+export async function sendDailyNotifications(db: Db, now = new Date()) {
+  if (!env.resend.apiKey) return { skipped: 'email_not_configured' }
+  const { sendHour, lastSentOn } = await notificationSettings(db)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  if (lastSentOn === today) return { skipped: 'already_sent_today' }
+  if (churchHour(now) < sendHour) return { skipped: `waiting_for_${sendHour}h` }
+  const nudges = await sendOverdueNudges(db)
+  const loginReminders = await sendLoginReminders(db)
+  await db.from('app_settings').upsert({ key: DAILY_MARKER, value: today, updated_at: new Date().toISOString() })
+  return { nudges, loginReminders }
 }
