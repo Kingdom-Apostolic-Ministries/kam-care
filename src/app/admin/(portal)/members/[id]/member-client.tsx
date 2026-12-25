@@ -19,8 +19,8 @@ function Status({ state, dark }: { state: ActionState; dark?: boolean }) {
 
 type Team = { id: string; name: string; subtitle: string | null }
 
-export function NextActionComposer({ personId, caseId, suggested, urgent, safety }: { personId: string; caseId: string; suggested: string; urgent: boolean; safety: boolean }) {
-  // One state for all five buttons, so the message (and its Undo) is always for the last one clicked.
+export function NextActionComposer({ personId, caseId, suggested, urgent, safety, texting }: { personId: string; caseId: string; suggested: string; urgent: boolean; safety: boolean; texting: boolean }) {
+  // One state for all the buttons, so the message (and its Undo) is always for the last one clicked.
   const [last, action, pending] = useActionState(async (prev: ActionState, fd: FormData): Promise<ActionState> => {
     switch (fd.get('intent')) {
       case 'week': return checkInNextWeek(prev, fd)
@@ -37,16 +37,20 @@ export function NextActionComposer({ personId, caseId, suggested, urgent, safety
       <form action={action}>
         <input type="hidden" name="personId" value={personId} />
         <input type="hidden" name="caseId" value={caseId} />
-        <label className="mb-1 block text-sm font-medium text-white/90" htmlFor="sms-body">Suggested text (edit before sending)</label>
-        <textarea
-          id="sms-body"
-          name="body"
-          defaultValue={suggested}
-          rows={4}
-          className="w-full rounded-lg border border-white/45 bg-navy-800/60 p-3 text-base leading-relaxed text-white placeholder:text-white/75 focus:border-white/40 focus-visible:outline-white"
-        />
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button name="intent" value="text" className="inline-flex items-center rounded-lg bg-white px-5 py-2 text-sm font-semibold text-navy-900 hover:bg-navy-50 disabled:opacity-60" disabled={pending}>{pending ? 'Working…' : 'Send text'}</button>
+        {texting && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-white/90" htmlFor="sms-body">Suggested text (edit before sending)</label>
+            <textarea
+              id="sms-body"
+              name="body"
+              defaultValue={suggested}
+              rows={4}
+              className="mb-3 w-full rounded-lg border border-white/45 bg-navy-800/60 p-3 text-base leading-relaxed text-white placeholder:text-white/75 focus:border-white/40 focus-visible:outline-white"
+            />
+          </>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {texting && <button name="intent" value="text" className="inline-flex items-center rounded-lg bg-white px-5 py-2 text-sm font-semibold text-navy-900 hover:bg-navy-50 disabled:opacity-60" disabled={pending}>{pending ? 'Working…' : 'Send text'}</button>}
           <button name="intent" value="week" className={buttonClass('onDark')} disabled={pending}>Check in again in 1 week</button>
           <button name="intent" value="call" className={buttonClass('onDark')} disabled={pending}>Schedule call</button>
           <button name="intent" value="refer" className={buttonClass('onDark')} disabled={pending}>Refer to Counseling Services</button>
@@ -100,8 +104,8 @@ export function TextComposer({ personId }: { personId: string }) {
 
 const DUE_PRESETS = [['3 days', 3], ['1 week', 7], ['2 weeks', 14]] as const
 
-export function AssignFollowUp({ personId, caseId, teams, defaultTeam, today, defaultDue, isPastor }: {
-  personId: string; caseId: string | null; teams: Team[]; defaultTeam: string | null; today: string; defaultDue: string; isPastor: boolean
+export function AssignFollowUp({ personId, caseId, teams, defaultTeam, today, defaultDue, isPastor, texting }: {
+  personId: string; caseId: string | null; teams: Team[]; defaultTeam: string | null; today: string; defaultDue: string; isPastor: boolean; texting: boolean
 }) {
   const [state, action, pending] = useActionState(assignFollowUp, null)
   const [sensitive, setSensitive] = useState(false)
@@ -182,7 +186,7 @@ export function AssignFollowUp({ personId, caseId, teams, defaultTeam, today, de
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button className={buttonClass('primary')} disabled={pending}>{pending ? 'Assigning…' : 'Assign and notify leader'}</button>
-        <span className="text-xs text-ink-muted">The leader gets a text with the task, not the member’s file.</span>
+        <span className="text-xs text-ink-muted">The leader gets {texting ? 'a text' : 'an email'} with the task, not the member’s file.</span>
       </div>
       <div className="mt-2"><Status state={state} /></div>
       </form>

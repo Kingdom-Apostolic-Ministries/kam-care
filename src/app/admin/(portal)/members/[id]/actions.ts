@@ -10,6 +10,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { addTasks, openCase, teamBySlug } from '@/lib/care/engine'
 import { writeTouchToOneChurch } from '@/lib/onechurch/sync'
 import { sendSms } from '@/lib/messaging'
+import { textingOn } from '@/lib/texting'
 import { addDays, todayISO } from '@/lib/dates'
 import { SAFETY_REASON, SENSITIVE_REASONS } from '@/lib/types'
 import { env } from '@/lib/env'
@@ -51,6 +52,7 @@ export async function sendText(_: ActionState, fd: FormData): Promise<ActionStat
     const caseId = optionalUuid.parse(fd.get('caseId'))
     const body = z.string().trim().min(1).max(1200).parse(fd.get('body'))
     const { v, sb, person } = await verify(personId, caseId)
+    if (!(await textingOn())) return { error: 'Texting is turned off, so nothing was sent.' }
     const { data: consent } = await sb.from('consents').select('texts').eq('person_id', personId).maybeSingle()
     if (consent && !consent.texts) return { error: 'This member has turned off texts from their care team.' }
     if (!person.phone) return { error: 'No mobile number on file.' }
@@ -184,7 +186,7 @@ export async function undoNextAction(personId: string, input: Undo): Promise<Act
     const { error } = await createAdminClient().from('tasks').delete().in('id', tasks.map((t) => t.id))
     if (error) throw error
     const texted = tasks.some((t) => t.notified_at)
-    return done(pid, texted ? 'Undone. The leader was already texted about it, so let them know it’s off.' : 'Undone.')
+    return done(pid, texted ? 'Undone. The leader was already told about it, so let them know it’s off.' : 'Undone.')
   } catch (e) {
     return fail(e)
   }
@@ -218,7 +220,7 @@ export async function assignFollowUp(_: ActionState, fd: FormData): Promise<Acti
     } else {
       await addTasks(db, caseId, input.personId, [task], sensitive, v.userId)
     }
-    return done(input.personId, 'Assigned. The leader gets a text with the task, not the member’s file.')
+    return done(input.personId, `Assigned. The leader gets ${(await textingOn()) ? 'a text' : 'an email'} with the task, not the member’s file.`)
   } catch (e) {
     return fail(e)
   }

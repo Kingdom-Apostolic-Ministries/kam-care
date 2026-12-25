@@ -1,4 +1,5 @@
 'use server'
+import { textingOn } from '@/lib/texting'
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
 import { refresh } from 'next/cache'
@@ -82,13 +83,14 @@ const CONTACT: Channel[] = ['text', 'call', 'email']
 export async function submitPractical(formData: FormData) {
   const items = formData.getAll('items').map(String).filter((i) => ITEMS.includes(i))
   if (!items.length) redirect('/help?error=empty')
-  const pref = String(formData.get('contact_pref') ?? 'text') as Channel
+  const allowed = (await textingOn()) ? CONTACT : CONTACT.filter((c) => c !== 'text')
+  const pref = String(formData.get('contact_pref') ?? '') as Channel
   await createRequest({
     kind: 'practical',
     items,
     body: text(formData, 'body'),
     visibility: 'pastors',
-    contact_pref: CONTACT.includes(pref) ? pref : 'text',
+    contact_pref: allowed.includes(pref) ? pref : allowed[0],
   })
   redirect(sentPath('help', text(formData, 'body')))
 }
