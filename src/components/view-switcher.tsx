@@ -20,21 +20,22 @@ export async function ViewSwitcher({ current, className }: { current: View; clas
   const views = VIEWS.filter((x) => x.allowed(v))
   if (views.length < 2) return null
   return (
-    <nav aria-label="Switch view" className={clsx('flex items-center gap-1 text-sm', className)}>
-      <span className="mr-1 opacity-70">View</span>
+    <nav aria-label="Switch view" className={clsx('text-sm', className)}>
+      <div className="flex max-w-xs gap-1 rounded-lg bg-white/10 p-1 lg:gap-0">
       {views.map((x) => (
         <Link
           key={x.id}
           href={x.href}
           aria-current={x.id === current ? 'page' : undefined}
           className={clsx(
-            'rounded-full px-3 py-1',
+            'flex min-h-9 flex-1 items-center justify-center rounded px-2 lg:min-h-7 lg:px-1',
             x.id === current ? 'bg-white font-semibold text-navy-900' : 'text-white/85 hover:bg-white/10 hover:text-white',
           )}
         >
           {x.label}
         </Link>
       ))}
+      </div>
     </nav>
   )
 }

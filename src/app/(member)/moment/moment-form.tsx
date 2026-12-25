@@ -3,7 +3,7 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import { PickedTick } from '@/components/ui'
 import { submitMoment } from '../actions'
-import { StickySubmit, textareaClass } from '../parts'
+import { SubmitArea, textareaClass } from '../parts'
 import { SubmitButton } from '../submit-button'
 
 const TYPES = [
@@ -76,9 +76,9 @@ export function MomentForm({ today }: { today: string }) {
       <label className="mt-3 flex items-center gap-3 text-lg">
         <input type="checkbox" name="remind" className="size-6 accent-navy-800" /> Remind my care team every year on this date
       </label>
-      <StickySubmit>
+      <SubmitArea>
         <SubmitButton disabled={!type} pendingText="Sharing…">{type ? 'Share with my care team' : 'Pick what happened first'}</SubmitButton>
-      </StickySubmit>
+      </SubmitArea>
     </form>
   )
 }

@@ -56,14 +56,15 @@ export function LayoutToggle() {
   }, [])
 
   return (
-    <div role="group" aria-label="Page layout" className="layout-toggle flex justify-end gap-1 bg-navy-950 px-3 py-1 text-xs text-white print:hidden">
+    <div role="group" aria-label="Page layout" className="layout-toggle flex items-center justify-center gap-1 px-3 py-3 text-sm text-ink-muted print:hidden">
+      <span className="mr-1">Layout</span>
       {OPTIONS.map(({ value, label, Icon }) => (
         <button
           key={value}
           type="button"
           onClick={() => choose(value)}
           aria-pressed={layout === value}
-          className={clsx('flex items-center gap-1.5 rounded-full px-3 py-1', layout === value ? 'bg-white font-semibold text-navy-900' : 'text-white/85 hover:bg-white/10 hover:text-white')}
+          className={clsx('flex min-h-11 items-center gap-1.5 rounded-lg px-3 lg:min-h-8', layout === value ? 'bg-track font-semibold text-ink' : 'hover:bg-track hover:text-ink')}
         >
           <Icon className="size-3.5" aria-hidden /> {label}
         </button>

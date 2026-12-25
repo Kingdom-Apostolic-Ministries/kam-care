@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { requireMember } from '@/lib/auth'
 import { PickedTick } from '@/components/ui'
 import { submitPrayer } from '../actions'
-import { BackHeader, ErrorNote, StickySubmit, chipClass, optionCardClass, textareaClass } from '../parts'
+import { BackHeader, ErrorNote, SubmitArea, chipClass, optionCardClass, textareaClass } from '../parts'
 import { SubmitButton } from '../submit-button'
 
 export const metadata: Metadata = { title: 'Prayer request' }
@@ -54,9 +54,9 @@ export default async function Pray({ searchParams }: { searchParams: Promise<{ e
           <input type="checkbox" name="wants_call" className="size-6 accent-navy-800" />
           I&apos;d like a pastor or minister to call me
         </label>
-        <StickySubmit>
+        <SubmitArea>
           <SubmitButton>Send prayer request</SubmitButton>
-        </StickySubmit>
+        </SubmitArea>
       </form>
     </div>
   )
