@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { PickedTick } from '@/components/ui'
 import { submitPractical } from '../actions'
-import { StickySubmit, optionCardClass, textareaClass } from '../parts'
+import { SubmitArea, optionCardClass, textareaClass } from '../parts'
 import { SubmitButton } from '../submit-button'
 
 const ITEMS = [
@@ -49,9 +49,9 @@ export function HelpForm() {
           <option value="email">Email me</option>
         </select>
       </label>
-      <StickySubmit>
+      <SubmitArea>
         <SubmitButton disabled={!picked.length}>{picked.length ? `Ask for help · ${picked.length} picked` : 'Pick at least one'}</SubmitButton>
-      </StickySubmit>
+      </SubmitArea>
     </form>
   )
 }

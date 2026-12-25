@@ -9,10 +9,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="lg:flex lg:min-h-dvh">
       <aside className="relative bg-navy-900 text-white lg:w-[220px] lg:shrink-0">
-        {/* The layout switch sits above the page, so a full-height sidebar would run off the bottom. */}
-        <div className="gold-rule lg:sticky lg:top-0 lg:flex lg:h-[calc(100dvh-var(--layout-toggle-h))] lg:flex-col lg:overflow-y-auto">
+        <div className="gold-rule lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto">
         <Suspense fallback={null}>
-          <ViewSwitcher current="admin" className="px-4 pt-3 lg:flex-wrap" />
+          <ViewSwitcher current="admin" className="px-4 pt-4" />
         </Suspense>
         <div className="flex items-center justify-between px-4 pt-5 pb-3 lg:block">
           <Link href="/admin" className="flex items-center gap-3">

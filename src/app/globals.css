@@ -59,18 +59,19 @@
   --color-ok-bg: #e5f3ea;
   --color-warn: #b8742a;
 
-  --color-tile-rose: #fbe6e6;
-  --color-tile-peach: #fdf0dc;
-  --color-tile-sage: #e6f2e8;
-  --color-tile-sky: #e4ebf5;
 }
 
-html { background: var(--color-canvas); --layout-toggle-h: 2.125rem; }
+html { background: var(--color-canvas); }
+/* The layout switch ends every page; on member pages it has to clear the tabs fixed to the bottom. */
+body:has(.bottom-tabs) .layout-toggle {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  @variant lg { padding-bottom: 0.75rem; }
+}
 /* Mobile layout on a big screen: a phone-width column. Desktop layout in a small window: scroll sideways. */
 html[data-layout="mobile"] body, html[data-layout="mobile"] .bottom-tabs { max-width: 28rem; margin-inline: auto; }
 html[data-layout="desktop"] body { min-width: 64rem; }
 /* A phone shrinks the desktop page to fit, so enlarge the switch to keep "Mobile" easy to tap. */
-@media (max-device-width: 40rem) { html[data-layout="desktop"] { --layout-toggle-h: 5.85rem; } html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
+@media (max-device-width: 40rem) { html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
 body {
   background: var(--color-canvas);
   color: var(--color-ink);

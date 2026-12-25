@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { CrisisCard } from '@/components/crisis-help'
 import { requireMember } from '@/lib/auth'
 import { submitPastorCall } from '../actions'
-import { BackHeader, StickySubmit, textareaClass } from '../parts'
+import { BackHeader, SubmitArea, textareaClass } from '../parts'
 import { SubmitButton } from '../submit-button'
 
 export const metadata: Metadata = { title: 'Talk to a pastor' }
@@ -18,9 +18,9 @@ export default async function Pastor() {
           <textarea name="body" rows={4} maxLength={2000} className={textareaClass} />
         </label>
         <CrisisCard className="mt-6" />
-        <StickySubmit>
+        <SubmitArea>
           <SubmitButton>Request a call back</SubmitButton>
-        </StickySubmit>
+        </SubmitArea>
       </form>
     </div>
   )

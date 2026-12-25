@@ -105,14 +105,21 @@ export function OwnerSelect({ caseId, value, teams }: { caseId: string; value: s
   )
 }
 
-const actionBtn = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-2 text-sm whitespace-nowrap font-semibold text-ink hover:bg-canvas lg:min-h-9'
+const actionBase = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm whitespace-nowrap lg:min-h-9'
+const actionBtn = `${actionBase} border-line bg-white font-medium text-ink hover:bg-canvas`
+const actionBtnMain = `${actionBase} border-navy-800 bg-navy-800 font-semibold text-white hover:bg-navy-900`
 
 /**
- * Call, Text, Email and Mark done, with words on every button. Opening the dialer or an email isn't
+ * Call, Text, Email and Mark done, with words on every button. The first way of reaching out the care
+ * plan suggests is filled in; the rest stay quiet. Opening the dialer or an email isn't
  * contact, so staff say how it went before anything is logged. Mark done asks first.
  */
-export function DoItButtons(props: { caseId: string; personId: string; name: string; phone: string | null; email: string | null; channel: Channel; laterTasks: number }) {
-  const { caseId, personId, name, phone, email, channel, laterTasks } = props
+export function DoItButtons(props: { caseId: string; personId: string; name: string; phone: string | null; email: string | null; channels: Channel[]; laterTasks: number }) {
+  const { caseId, personId, name, phone, email, channels, laterTasks } = props
+  const channel = channels[0] ?? 'call'
+  const suggested = channels.find((c) => (c === 'call' && phone) || (c === 'text' && phone) || (c === 'email' && email))
+  const btn = (c: Channel) => (c === suggested ? actionBtnMain : actionBtn)
+  const hint = (c: Channel) => (c === suggested ? ' (suggested)' : '')
   const [pending, start] = useTransition()
   const [step, setStep] = useState<'call' | 'email' | 'done' | null>(null)
   const [note, setNote] = useState<{ ok?: string; error?: string } | null>(null)
@@ -158,13 +165,13 @@ export function DoItButtons(props: { caseId: string; personId: string; name: str
       {step === null ? (
         <div className="grid grid-cols-2 gap-2">
           {phone ? (
-            <a href={`tel:${phone}`} onClick={() => open('call')} className={actionBtn} aria-label={`Call ${name}`}><Phone className="size-4" aria-hidden /> Call</a>
+            <a href={`tel:${phone}`} onClick={() => open('call')} className={btn('call')} aria-label={`Call ${name}${hint('call')}`}><Phone className="size-4" aria-hidden /> Call</a>
           ) : <span className={cx(actionBtn, 'opacity-60')}>No phone</span>}
-          <Link href={`/admin/members/${personId}#compose`} className={actionBtn} aria-label={`Text ${name}`}><MessageCircle className="size-4" aria-hidden /> Text</Link>
+          <Link href={`/admin/members/${personId}#compose`} className={btn('text')} aria-label={`Text ${name}${hint('text')}`}><MessageCircle className="size-4" aria-hidden /> Text</Link>
           {email ? (
-            <a href={`mailto:${email}`} onClick={() => open('email')} className={actionBtn} aria-label={`Email ${name}`}><Mail className="size-4" aria-hidden /> Email</a>
+            <a href={`mailto:${email}`} onClick={() => open('email')} className={btn('email')} aria-label={`Email ${name}${hint('email')}`}><Mail className="size-4" aria-hidden /> Email</a>
           ) : <span className={cx(actionBtn, 'opacity-60')}>No email</span>}
-          <button type="button" onClick={() => open('done')} className={cx(actionBtn, 'border-ok/40 bg-ok-bg text-ok hover:opacity-85')} aria-label={`Mark ${name} done`}><Check className="size-4" aria-hidden /> Mark done</button>
+          <button type="button" onClick={() => open('done')} className={actionBtn} aria-label={`Mark ${name} done`}><Check className="size-4 text-ok" aria-hidden /> Mark done</button>
         </div>
       ) : (
         <div role="group" aria-label={step === 'done' ? 'Mark done' : 'How did it go?'} className="rounded-lg bg-canvas p-3 text-sm">

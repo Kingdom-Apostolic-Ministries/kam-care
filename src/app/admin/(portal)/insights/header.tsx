@@ -3,6 +3,7 @@ import { RANGE_LABEL, type Range } from '@/lib/data/insights'
 import { cx, linkButtonClass } from '@/components/ui'
 
 const TABS = {
+  week: { href: '/admin/insights/week', label: 'This week' },
   overview: { href: '/admin/insights', label: 'Overview' },
   accountability: { href: '/admin/insights/accountability', label: 'Accountability' },
   youth: { href: '/admin/insights/youth', label: 'Youth & young adults' },
@@ -15,16 +16,17 @@ const RANGES: { value: Range; label: string }[] = [
 ]
 
 /** Title, tabs and time range shared by the Insights pages. The range carries over between tabs. */
-export function InsightsHeader({ tab, range, subtitle }: { tab: keyof typeof TABS; range: Range; subtitle: string }) {
+export function InsightsHeader({ tab, range, subtitle, right }: { tab: keyof typeof TABS; range: Range; subtitle: string; right?: React.ReactNode }) {
   return (
     <>
       <Link href="/admin" className={linkButtonClass()}>← Care queue</Link>
       <header className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-3xl font-semibold tracking-tight">Insights</h1>
-          <p className="mt-1 text-base text-ink-muted">{subtitle} · {RANGE_LABEL[range]}</p>
+          <p className="mt-1 text-base text-ink-muted">{subtitle}{tab !== 'week' && ` · ${RANGE_LABEL[range]}`}</p>
         </div>
-        <nav className="flex gap-2" aria-label="Time range">
+        {right}
+        {tab !== 'week' && <nav className="flex gap-2" aria-label="Time range">
           {RANGES.map((r) => (
             <Link
               key={r.value}
@@ -38,7 +40,7 @@ export function InsightsHeader({ tab, range, subtitle }: { tab: keyof typeof TAB
               {r.label}
             </Link>
           ))}
-        </nav>
+        </nav>}
       </header>
       <nav className="mt-5 mb-6 flex gap-6 overflow-x-auto border-b border-line" aria-label="Insights sections">
         {Object.entries(TABS).map(([key, t]) => (

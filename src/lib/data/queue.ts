@@ -192,16 +192,16 @@ export async function loadKpis(sb: Sb, rows: QueueRow[], campus: string | null) 
 
 // ─── Life moments ───────────────────────────────────────────────────────────
 
-export const MOMENT_TILES: { type: MomentType; label: string; tone: string; summary: string }[] = [
-  { type: 'bereavement', label: 'Bereavement', tone: 'bg-tile-rose', summary: 'Pastor call within 24h, Funerals ministry, grief follow-ups at 30/90/365 days' },
-  { type: 'sickness', label: 'Sickness & hospital', tone: 'bg-tile-peach', summary: 'Visit or call, prayer team, meal train' },
-  { type: 'shut_in', label: 'Shut-ins', tone: 'bg-tile-peach', summary: 'Monthly visit, Communion, livestream help' },
-  { type: 'birth', label: 'Births', tone: 'bg-tile-sage', summary: 'Card and gift, Baby Dedication invite' },
-  { type: 'wedding', label: 'Weddings', tone: 'bg-tile-sage', summary: 'Note from the pastor, marriage ministry intro' },
-  { type: 'anniversary', label: 'Wedding anniversaries', tone: 'bg-tile-sky', summary: 'Text from the pastor on the date; e-card for 10, 25, 50 years' },
-  { type: 'promotion', label: 'Promotions & new jobs', tone: 'bg-tile-sage', summary: 'Congratulate, invite to mentor or serve' },
-  { type: 'award', label: 'Awards & graduations', tone: 'bg-tile-sage', summary: 'Card; Sunday shout-out only with permission' },
-  { type: 'work_anniversary', label: 'Work anniversaries', tone: 'bg-tile-sky', summary: 'Encouragement text on the date' },
+export const MOMENT_TILES: { type: MomentType; label: string; summary: string }[] = [
+  { type: 'bereavement', label: 'Bereavement', summary: 'Pastor call within 24h, Funerals ministry, grief follow-ups at 30/90/365 days' },
+  { type: 'sickness', label: 'Sickness & hospital', summary: 'Visit or call, prayer team, meal train' },
+  { type: 'shut_in', label: 'Shut-ins', summary: 'Monthly visit, Communion, livestream help' },
+  { type: 'birth', label: 'Births', summary: 'Card and gift, Baby Dedication invite' },
+  { type: 'wedding', label: 'Weddings', summary: 'Note from the pastor, marriage ministry intro' },
+  { type: 'anniversary', label: 'Wedding anniversaries', summary: 'Text from the pastor on the date; e-card for 10, 25, 50 years' },
+  { type: 'promotion', label: 'Promotions & new jobs', summary: 'Congratulate, invite to mentor or serve' },
+  { type: 'award', label: 'Awards & graduations', summary: 'Card; Sunday shout-out only with permission' },
+  { type: 'work_anniversary', label: 'Work anniversaries', summary: 'Encouragement text on the date' },
 ]
 
 function ordinal(n: number) {

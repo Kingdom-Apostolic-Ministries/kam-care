@@ -24,8 +24,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${noto.variable} ${playfair.variable}`} suppressHydrationWarning>
       <body className="min-h-dvh">
         <LayoutScript />
-        <LayoutToggle />
         {children}
+        <LayoutToggle />
       </body>
     </html>
   )
