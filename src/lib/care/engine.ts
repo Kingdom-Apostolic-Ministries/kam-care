@@ -421,7 +421,10 @@ export async function onCareRequest(db: Db, requestId: string) {
   } else if (r.kind === 'prayer') {
     await db.from('signals').insert({ person_id: r.person_id, kind: 'prayer_request', summary: `Prayer request: ${r.topic ?? 'general'}`, source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'normal', pastors_only: r.visibility === 'pastors' })
     const serious = !!cls.moment || r.wants_call || r.topic === 'Grief' || r.topic === 'Health'
-    const team = await resolveTeam(db, r.person_id, person?.campus_id ?? null, r.topic === 'Health' ? 'care-team-east' : null, [r.topic ?? ''])
+    // A member who picked "Pastors only" is followed up by the pastoral office, not their usual care leader.
+    // Website forms are saved as pastors-only by default (nobody chose it), so they route as usual.
+    const chosePastors = r.visibility === 'pastors' && r.source !== 'onechurch_form'
+    const team = await resolveTeam(db, r.person_id, person?.campus_id ?? null, chosePastors ? 'pastoral-office' : r.topic === 'Health' ? 'care-team-east' : null, [r.topic ?? ''])
     result = await openCase(db, {
       personId: r.person_id,
       whyFlagged: `Prayer request via ${r.source === 'onechurch_form' ? 'website' : 'portal'}: ${(r.body ?? r.topic ?? '').slice(0, 140)}`,
@@ -431,7 +434,7 @@ export async function onCareRequest(db: Db, requestId: string) {
       sensitiveVisibility: r.visibility === 'pastors' ? 'pastors' : 'pastors_and_staff',
       channels: r.wants_call ? ['call'] : ['text'],
       actionTitle: r.wants_call ? 'Call' : 'Text',
-      actionDetail: r.wants_call ? 'They asked for a pastor or minister to call. Pray together.' : r.visibility === 'pastors' ? 'Let them know you are praying. They asked for pastors only.' : 'Let them know the prayer team is praying.',
+      actionDetail: r.wants_call ? 'They asked for a pastor or minister to call. Pray together.' : chosePastors ? 'Let them know you are praying. They asked for pastors only.' : r.visibility === 'pastors' ? 'Let them know you are praying.' : 'Let them know the prayer team is praying.',
       ownerTeamId: team,
       dueOn: r.wants_call || serious ? today : addDays(today, 1),
       momentType: cls.moment ?? null,
