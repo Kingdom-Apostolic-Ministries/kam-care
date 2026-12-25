@@ -261,7 +261,7 @@ export function UnsnoozeButton({ caseId }: { caseId: string }) {
 }
 
 /** A dropdown that reloads the page with its value in the URL, keeping the other filters. */
-export function QuerySelect({ name, label, value, options }: { name: string; label: string; value: string; options: { value: string; label: string }[] }) {
+export function QuerySelect({ name, label, value, options, className }: { name: string; label: string; value: string; className?: string; options: { value: string; label: string }[] }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -275,9 +275,9 @@ export function QuerySelect({ name, label, value, options }: { name: string; lab
     router.push(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false })
   }
   return (
-    <label className="flex items-center gap-2 text-sm text-ink-muted">
+    <label className={cx('min-w-0 flex-col gap-1 text-sm text-ink-muted md:flex-row md:items-center md:gap-2', className ?? 'flex')}>
       {label}
-      <select value={value} onChange={(e) => change(e.target.value)} className="rounded-lg border border-line bg-white px-2 py-1.5 text-sm text-ink">
+      <select value={value} onChange={(e) => change(e.target.value)} className="min-h-11 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm text-ink md:min-h-0 md:w-auto">
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>

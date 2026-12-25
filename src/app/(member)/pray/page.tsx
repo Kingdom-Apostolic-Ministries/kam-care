@@ -17,7 +17,7 @@ export default async function Pray({ searchParams }: { searchParams: Promise<{ e
   await requireMember()
   return (
     <div className="px-5 pt-8 lg:mx-auto lg:max-w-2xl">
-      <BackHeader title="How can we pray with you?" sub="Your request goes to the KAM prayer team. You choose who sees it." />
+      <BackHeader title="How can we pray with you?" sub="You choose who sees your request." />
       <ErrorNote searchParams={searchParams} messages={{ empty: 'Tell us what to pray about.' }} />
       <form action={submitPrayer}>
         <fieldset>

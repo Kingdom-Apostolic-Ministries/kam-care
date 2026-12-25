@@ -44,6 +44,21 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
     if (!prev || rank[c.urgency] > rank[prev.urgency]) openCase.set(c.person_id, { urgency: c.urgency, sensitive: c.sensitive || !!prev?.sensitive })
   }
 
+  const members = (people ?? []).map((p) => {
+    const care = (Array.isArray(p.care) ? p.care[0] : p.care) as { care_score: number | null; last_touch_at: string | null; last_touch_summary: string | null } | null
+    return {
+      id: p.id,
+      name: p.display_name,
+      contact: p.email ?? p.phone ?? 'No contact on file',
+      campus: (p.campus as { name: string } | null)?.name ?? '—',
+      isGuest: p.is_guest,
+      score: care?.care_score ?? null,
+      lastTouch: care?.last_touch_at ? fmtShort(care.last_touch_at) : null,
+      lastTouchSummary: care?.last_touch_summary,
+      need: openCase.get(p.id),
+    }
+  })
+
   const total = count ?? 0
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const link = (p: number) => `/admin/members?${new URLSearchParams({ ...(q ? { q } : {}), ...(campus ? { campus } : {}), page: String(p) })}`
@@ -61,7 +76,28 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       </form>
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        {/* Phones: one block per person, so nothing is hidden off the side. */}
+        <ul className="divide-y divide-line md:hidden">
+          {members.map((m) => (
+            <li key={m.id}>
+              <Link href={`/admin/members/${m.id}`} className="block px-4 py-3.5 active:bg-canvas">
+                <span className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{m.name}</span>
+                    <span className="block truncate text-sm text-ink-muted">{m.contact}</span>
+                  </span>
+                  {m.need && <span className="flex shrink-0 flex-wrap justify-end gap-1"><UrgencyPill urgency={m.need.urgency} />{m.need.sensitive && <SensitivePill />}</span>}
+                </span>
+                <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+                  <span>{m.campus}{m.isGuest && <Pill className="ml-2">Guest</Pill>}</span>
+                  {m.score !== null && <span>Care score <b className={cx('font-semibold', m.score < 50 ? 'text-urgent' : 'text-ink')}>{m.score}</b></span>}
+                  <span>{m.lastTouch ? `Last touch ${m.lastTouch}` : 'No touch yet'}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <table className="hidden w-full min-w-[720px] text-sm md:table">
           <thead className="bg-canvas text-left text-[11px] tracking-wide text-ink-muted uppercase">
             <tr>
               <th className="px-5 py-2.5 font-semibold">Member</th>
@@ -72,41 +108,35 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {(people ?? []).map((p) => {
-              const care = (Array.isArray(p.care) ? p.care[0] : p.care) as { care_score: number | null; last_touch_at: string | null; last_touch_summary: string | null } | null
-              const c = openCase.get(p.id)
-              return (
-                <tr key={p.id}>
-                  <td className="px-5 py-3">
-                    <Link href={`/admin/members/${p.id}`} className="font-semibold hover:underline">{p.display_name}</Link>
-                    <span className="block text-xs text-ink-muted">{p.email ?? p.phone ?? 'No contact on file'}</span>
-                  </td>
-                  <td className="px-3 py-3">
-                    {(p.campus as { name: string } | null)?.name ?? '—'}
-                    {p.is_guest && <Pill className="ml-2">Guest</Pill>}
-                  </td>
-                  <td className={cx('px-3 py-3 font-semibold', care?.care_score !== null && care?.care_score !== undefined && care.care_score < 50 && 'text-urgent')}>
-                    {care?.care_score ?? '—'}
-                  </td>
-                  <td className="px-3 py-3 text-ink-muted">
-                    {care?.last_touch_at ? (
-                      <>
-                        {fmtShort(care.last_touch_at)}
-                        <span className="block max-w-[16rem] truncate text-xs">{care.last_touch_summary}</span>
-                      </>
-                    ) : 'Never'}
-                  </td>
-                  <td className="px-3 py-3 pr-5">
-                    {c ? (
-                      <span className="flex gap-1"><UrgencyPill urgency={c.urgency} />{c.sensitive && <SensitivePill />}</span>
-                    ) : <span className="text-ink-muted">—</span>}
-                  </td>
-                </tr>
-              )
-            })}
+            {members.map((m) => (
+              <tr key={m.id}>
+                <td className="px-5 py-3">
+                  <Link href={`/admin/members/${m.id}`} className="font-semibold hover:underline">{m.name}</Link>
+                  <span className="block text-xs text-ink-muted">{m.contact}</span>
+                </td>
+                <td className="px-3 py-3">
+                  {m.campus}
+                  {m.isGuest && <Pill className="ml-2">Guest</Pill>}
+                </td>
+                <td className={cx('px-3 py-3 font-semibold', m.score !== null && m.score < 50 && 'text-urgent')}>{m.score ?? '—'}</td>
+                <td className="px-3 py-3 text-ink-muted">
+                  {m.lastTouch ? (
+                    <>
+                      {m.lastTouch}
+                      <span className="block max-w-[16rem] truncate text-xs">{m.lastTouchSummary}</span>
+                    </>
+                  ) : 'Never'}
+                </td>
+                <td className="px-3 py-3 pr-5">
+                  {m.need ? (
+                    <span className="flex gap-1"><UrgencyPill urgency={m.need.urgency} />{m.need.sensitive && <SensitivePill />}</span>
+                  ) : <span className="text-ink-muted">—</span>}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
-        {!people?.length && <Empty>No members match that search.</Empty>}
+        {!members.length && <Empty>No members match that search.</Empty>}
       </Card>
 
       {pages > 1 && (

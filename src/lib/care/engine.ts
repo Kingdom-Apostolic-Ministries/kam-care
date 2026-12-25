@@ -431,7 +431,7 @@ export async function onCareRequest(db: Db, requestId: string) {
       sensitiveVisibility: r.visibility === 'pastors' ? 'pastors' : 'pastors_and_staff',
       channels: r.wants_call ? ['call'] : ['text'],
       actionTitle: r.wants_call ? 'Call' : 'Text',
-      actionDetail: r.wants_call ? 'They asked for a pastor or minister to call. Pray together.' : 'Let them know the prayer team is praying.',
+      actionDetail: r.wants_call ? 'They asked for a pastor or minister to call. Pray together.' : r.visibility === 'pastors' ? 'Let them know you are praying. They asked for pastors only.' : 'Let them know the prayer team is praying.',
       ownerTeamId: team,
       dueOn: r.wants_call || serious ? today : addDays(today, 1),
       momentType: cls.moment ?? null,

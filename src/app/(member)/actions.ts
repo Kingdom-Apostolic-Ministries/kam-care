@@ -62,17 +62,18 @@ async function createRequest(row: {
 
 export async function submitPrayer(formData: FormData) {
   const topic = text(formData, 'topic')
-  const visibility = String(formData.get('visibility') ?? 'pastors') as (typeof VISIBILITY)[number]
+  const chosen = String(formData.get('visibility') ?? 'pastors') as (typeof VISIBILITY)[number]
+  const visibility = VISIBILITY.includes(chosen) ? chosen : 'pastors'
   const body = text(formData, 'body')
   if (!body) redirect('/pray?error=empty')
   await createRequest({
     kind: 'prayer',
     topic: topic && TOPICS.includes(topic) ? topic : null,
     body,
-    visibility: VISIBILITY.includes(visibility) ? visibility : 'pastors',
+    visibility,
     wants_call: formData.get('wants_call') === 'on',
   })
-  redirect(sentPath('prayer', text(formData, 'body')))
+  redirect(sentPath(visibility === 'pastors' ? 'prayer_private' : 'prayer', body))
 }
 
 const ITEMS = ['groceries', 'holiday', 'bills', 'ride', 'counseling', 'other']

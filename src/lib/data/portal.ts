@@ -104,7 +104,7 @@ export async function getMemberRequests(personId: string) {
           : r.status === 'in_progress' || r.case_id ? { label: 'In progress', tone: 'warn' as const }
             : { label: 'Received', tone: 'neutral' as const }
     const base: Record<string, { title: string; who: string; first: string }> = {
-      prayer: { title: 'Prayer request', who: VIS_LABELS[r.visibility] ?? 'Pastors only', first: 'Received by the prayer team' },
+      prayer: { title: 'Prayer request', who: VIS_LABELS[r.visibility] ?? 'Pastors only', first: r.visibility === 'pastors' ? 'Received by the pastoral team' : 'Received by the prayer team' },
       pastor_call: { title: 'Talk to a pastor', who: 'Pastoral team', first: 'Received by the pastoral team' },
       practical: { title: r.items.length ? cap(r.items.map((i) => ITEM_LABELS[i] ?? i).join(' & ')) : 'Practical help', who: 'Benevolence team', first: 'Received' },
       counseling: { title: 'Counseling', who: 'Confidential', first: 'Received by Counseling Services' },
