@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { assertStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { notifyTaskAssigned } from '@/lib/care/engine'
+import { notifyTaskAssigned } from '@/lib/care/notify'
 import { getAccess, setAccess } from '@/lib/accounts'
 
 export type FormState = { ok?: boolean; error?: string; message?: string }

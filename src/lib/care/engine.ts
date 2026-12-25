@@ -2,9 +2,9 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
 import { SAFETY_REASON, type Channel, type MomentType, type PlaybookStep, type Urgency } from '@/lib/types'
-import { addDays, daysBetween, dueLabel, nextAnniversary, todayISO } from '@/lib/dates'
-import { env } from '@/lib/env'
-import { fillTemplate, sendSms } from '@/lib/messaging'
+import { addDays, daysBetween, nextAnniversary, todayISO } from '@/lib/dates'
+import { fillTemplate } from '@/lib/messaging'
+import { notifyTaskAssigned } from './notify'
 import { addGriefFollowUps, runProactive } from './proactive'
 import { hasSafetyConcern } from './safety'
 
@@ -85,29 +85,6 @@ export async function resolveTeam(db: Db, personId: string, campusId: string | n
     if (id) return id
   }
   return (await primaryTeam(db, personId)) ?? (await suggestTeam(db, { campusId, tags }))?.id ?? (await teamBySlug(db, 'pastoral-office'))
-}
-
-// ─── Notifications ──────────────────────────────────────────────────────────
-
-/** The leader gets a text with the task, never the member's file. */
-export async function notifyTaskAssigned(db: Db, taskId: string) {
-  const { data: task } = await db
-    .from('tasks')
-    .select('id, title, due_on, assignee_team_id, notified_at, person:people!tasks_person_id_fkey(first_name)')
-    .eq('id', taskId)
-    .single()
-  if (!task?.assignee_team_id || task.notified_at) return
-  const { data: team } = await db.from('care_teams').select('kind, person_id').eq('id', task.assignee_team_id).single()
-  const personIds: string[] = []
-  if (team?.person_id) personIds.push(team.person_id)
-  const { data: members } = await db.from('care_team_members').select('person_id').eq('team_id', task.assignee_team_id)
-  for (const m of members ?? []) if (m.person_id) personIds.push(m.person_id)
-  if (!personIds.length) return
-  const { data: leaders } = await db.from('people').select('phone').in('id', personIds)
-  const first = (task.person as { first_name: string } | null)?.first_name ?? 'a member'
-  const body = `KAM Care: ${task.title} for ${first}, due ${dueLabel(task.due_on).toLowerCase()}. Open your tasks: ${env.siteUrl}/leader`
-  await Promise.all((leaders ?? []).map((l) => sendSms(l.phone, body)))
-  await db.from('tasks').update({ notified_at: new Date().toISOString() }).eq('id', taskId)
 }
 
 // ─── Cases ──────────────────────────────────────────────────────────────────
@@ -225,7 +202,7 @@ export async function addTasks(db: Db, caseId: string | null, personId: string, 
     )
     .select('id, due_on, assignee_team_id')
   if (error) throw error
-  // Text leaders about anything due in the next two days; later tasks notify when they come due.
+  // Tell leaders about anything due in the next two days; later tasks notify when they come due.
   const soon = addDays(today, 2)
   await Promise.all((data ?? []).filter((t) => t.assignee_team_id && t.due_on <= soon).map((t) => notifyTaskAssigned(db, t.id)))
   return data ?? []
@@ -646,7 +623,7 @@ export async function scheduleMilestones(db: Db) {
   return added
 }
 
-/** Moves scheduled tasks to due when their day arrives, and texts the leader. */
+/** Moves scheduled tasks to due when their day arrives, and tells the leader. */
 export async function promoteDueTasks(db: Db) {
   const today = todayISO()
   const { data } = await db.from('tasks').update({ status: 'due' }).eq('status', 'scheduled').lte('due_on', today).select('id')
@@ -668,7 +645,8 @@ export async function escalateOverdue(db: Db) {
   let moved = 0
   for (const t of data ?? []) {
     if (t.escalated_at && t.escalated_at > cutoffTs) continue
-    await db.from('tasks').update({ escalation_level: t.escalation_level + 1, escalated_at: new Date().toISOString() }).eq('id', t.id)
+    // nudged_at clears so the assignee gets one more overdue reminder at the new step.
+    await db.from('tasks').update({ escalation_level: t.escalation_level + 1, escalated_at: new Date().toISOString(), nudged_at: null }).eq('id', t.id)
     moved++
   }
   return moved

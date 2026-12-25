@@ -110,7 +110,7 @@ After changing a migration: `npm run db:reset && npm run db:types`.
 4. Deploy. The cron jobs in `vercel.json` register automatically:
    - `reconcile` at 2 AM Eastern: people, roles, giving patterns
    - `engine` at 6 AM Eastern: milestones, missed Sundays, shut-in visits, care scores
-   - `escalate` hourly: due-task texts, 48-hour escalation
+   - `escalate` hourly: new-task alerts, overdue nudges, 48-hour escalation, sign-in reminders
    - `attendance` every 30 minutes: attendance in slices of 250 people
 
 ### 3. OneChurch
@@ -174,6 +174,23 @@ These follow OneChurch's public API reference. Confirm them with real data:
 
 - **Import people** (`/admin/import`): upload an Excel (.xlsx) or CSV file, or paste cells from Excel. Columns: Name, Role, Campus, Email Address, Phone Number, Verification, Notes, optional Groups (`;`-separated). Choose the KAM Care access for the sheet (member, care leader; staff and pastor need a pastor) and a group to add everyone to. The import is silent: no invite, email or text goes out. People are matched by email (phone only when there's no email); existing OneChurch details are kept and only blanks are filled. The access is stored on the person (`people.granted_role`) and applied when they first sign in. It only ever raises a role.
 - **Communications** (`/admin/communications`): send to groups, "all care leaders", "all staff and pastors" and/or individual people, in the app (shown on their home or leader page), by email (Resend batch API) and/or text (Twilio). Members who turned off texts or emails are skipped for that channel. `{first_name}` and `{sign_in_link}` are filled in per person. Each send records per-person delivery and in-app read status. Groups are managed from the same page.
+
+## Notifications to care leaders
+
+Sent by email (Resend) and, once Twilio is configured, by text. Code: `src/lib/care/notify.ts`.
+
+| Notification | When | To |
+|---|---|---|
+| New task | A task is created due within two days, comes due, or is reassigned | Everyone behind the assigned care team |
+| Overdue nudge | Once a task is `nudge_after_hours` (24) past due, and again after each escalation; one email per person listing all their overdue tasks | Same |
+| Sign-in reminder | Every `login_reminder_days` (7) while they hold open tasks and have never signed in | Leaders whose care leader, staff or pastor role is waiting for their first sign-in |
+
+- Nudges and sign-in reminders wait for 8 AM–8 PM Eastern and are skipped entirely until `RESEND_API_KEY` is set. New-task alerts send right away.
+- **Private tasks** never put the member's name or the task in a message: it reads "A private care task".
+- `tasks.notified_at` is stamped only when a message was delivered, so a task no longer looks notified when nobody heard.
+- Every message is written to `notification_log` (kind, person, tasks, channel, delivery status), readable by staff.
+- Team members without a role (they'd sign in as members and still see nothing) aren't reminded; the hourly run counts them as `needsRole` in `sync_runs.stats`. Overdue tasks whose team has no one with an email are counted as `unreachable`.
+- Escalation still raises the step only; routing to campus, associate and senior pastors waits on leadership's answers to the escalation questionnaire.
 
 ## Not built yet
 
