@@ -26,7 +26,7 @@ const people = (n: number) => (n === 1 ? '1 person has' : `${n} people have`)
 
 /** What a pastor should look at first, most pressing first. Each links to the list behind it. */
 function whatNeedsAttention(d: Insights, acc: Accountability, range: Range, campus: string | null): Flag[] {
-  const list = (view: View, c = campus) => `/admin/insights/accountability/${view}?range=${range}${c ? `&campus=${c}` : ''}`
+  const list = (view: View | 'missed-grief', c = campus) => `/admin/insights/accountability/${view}?range=${range}${c ? `&campus=${c}` : ''}`
   const count = (rows: { person_id: string }[], c = campus) => rows.filter((r) => !c || d.campusOf.get(r.person_id) === c).length
   const out: Flag[] = []
 
@@ -46,7 +46,7 @@ function whatNeedsAttention(d: Insights, acc: Accountability, range: Range, camp
   const drop = d.kpis.closed72Delta === null ? 0 : Math.round(d.kpis.closed72Delta * 100)
   if (drop <= -DROP_POINTS) out.push({ key: 'closing', title: `Fewer needs are closed within 72 hours`, body: `${pct(d.kpis.closed72)} now, down ${-drop} points from ${PRIOR[range]}.`, href: list('open-past-72h'), action: 'See needs' })
   const g = d.outcomes.grief
-  if (g.of >= MIN_SAMPLE && g.called / g.of < GRIEF_FLOOR) out.push({ key: 'grief', title: 'Some grieving families missed their 90-day contact', body: `${g.of - g.called} of ${g.of} had no contact logged around 90 days after their loss.` })
+  if (g.of >= MIN_SAMPLE && g.called / g.of < GRIEF_FLOOR) out.push({ key: 'grief', title: 'Some grieving families missed their 90-day contact', body: `${g.of - g.called} of ${g.of} had no contact logged around 90 days after their loss.`, href: list('missed-grief'), action: 'See families' })
   const leaders = campus ? 0 : acc.leaders.filter((l) => l.status === 'follow_up').length
   if (leaders) out.push({ key: 'leaders', title: `${leaders} ${leaders === 1 ? 'leader or team needs' : 'leaders or teams need'} a conversation`, body: 'Tasks are running late or often finished after the due date.', href: `/admin/insights/accountability?range=${range}`, action: 'See leaders' })
   return out
@@ -74,9 +74,10 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const ftDelta = k.firstTouchDelta === null ? null : Math.round(k.firstTouchDelta)
   const closedDelta = k.closed72Delta === null ? null : Math.round(k.closed72Delta * 100)
   const o = d.outcomes
-  const outcomes: { label: string; value: string; note: string }[] = [
+  const outcomes: { label: string; value: string; note: string; link?: { href: string; text: string } }[] = [
     { label: 'Members who’d stopped coming and returned', value: o.lapsed.of ? pct(o.lapsed.back / o.lapsed.of) : '—', note: o.lapsed.of ? `${o.lapsed.back} of ${o.lapsed.of} back within 60 days of a first touch` : 'Shows once people have had 60 days to return' },
-    { label: 'Grieving families contacted around 90 days', value: o.grief.of ? pct(o.grief.called / o.grief.of) : '—', note: o.grief.of ? `${o.grief.called} of ${o.grief.of} families in the last 15 months` : 'Shows once a family passes 120 days' },
+    { label: 'Grieving families contacted around 90 days', value: o.grief.of ? pct(o.grief.called / o.grief.of) : '—', note: o.grief.of ? `${o.grief.called} of ${o.grief.of} families in the last 15 months` : 'Shows once a family passes 120 days',
+      link: o.grief.called < o.grief.of ? { href: `/admin/insights/accountability/missed-grief?range=${range}${campus ? `&campus=${campus}` : ''}`, text: `See the ${o.grief.of - o.grief.called} missed` } : undefined },
     { label: 'Check-in score after a contact', value: o.lift.points === null ? '—' : `${Math.round(o.lift.points) > 0 ? '+' : Math.round(o.lift.points) < 0 ? '−' : ''}${Math.abs(Math.round(o.lift.points))} pts`, note: o.lift.of ? `Average change within two weeks, from ${o.lift.of} contacts` : 'Needs a check-in before and after a contact' },
     { label: 'Members’ rating of their care', value: o.rating.average === null ? '—' : `${o.rating.average.toFixed(1)} / 5`, note: o.rating.of ? `From ${o.rating.of} ${o.rating.of === 1 ? 'rating' : 'ratings'}` : 'No ratings in this period' },
     { label: 'People with a practical help request handled', value: String(o.helped), note: 'Requests approved or closed, such as food, bills or a ride' },
@@ -181,7 +182,9 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
           <dl>
             {outcomes.map((x) => (
               <div key={x.label} className="flex items-center justify-between gap-4 border-t border-line px-5 py-3">
-                <dt className="text-sm font-medium">{x.label}<span className="block text-xs font-normal text-ink-muted">{x.note}</span></dt>
+                <dt className="text-sm font-medium">{x.label}<span className="block text-xs font-normal text-ink-muted">{x.note}</span>
+                  {x.link && <Link href={x.link.href} className="inline-flex min-h-11 items-center font-semibold text-navy-800 hover:underline lg:min-h-7">{x.link.text} →</Link>}
+                </dt>
                 <dd className="text-xl font-semibold whitespace-nowrap tabular-nums">{x.value}</dd>
               </div>
             ))}

@@ -6,7 +6,7 @@ import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadAccountability, loadNeedDetails, loadTaskDetails, NEED_VIEWS, TASK_VIEWS, type NeedView, type TaskView, type View } from '@/lib/data/accountability'
-import { FIRST_TOUCH_GOAL_H, loadMembers, parseCampus, parseRange, RANGE_LABEL } from '@/lib/data/insights'
+import { FIRST_TOUCH_GOAL_H, GRIEF_FROM, GRIEF_TO, loadGrief, loadMembers, parseCampus, parseRange, RANGE_LABEL } from '@/lib/data/insights'
 import { CAMPUS_LABELS } from '@/lib/types'
 import { daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
 import { Card, cx, Empty, PageTitle, Pill, UrgencyPill } from '@/components/ui'
@@ -14,7 +14,8 @@ import { Card, cx, Empty, PageTitle, Pill, UrgencyPill } from '@/components/ui'
 export const metadata: Metadata = { title: 'Accountability details' }
 
 /** `now` lists are what's open today; the others cover the chosen time range. */
-const VIEWS: Record<View, { title: string; about: string; now?: boolean }> = {
+const GRIEF = 'missed-grief'
+const VIEWS: Record<View | typeof GRIEF, { title: string; about: string; now?: boolean }> = {
   overdue: { title: 'Overdue tasks', about: 'Past their due date and not finished', now: true },
   unassigned: { title: 'Unassigned tasks', about: 'No leader has these yet', now: true },
   'with-pastor': { title: 'Waiting on a pastor', about: 'A leader asked for a pastor to step in', now: true },
@@ -25,6 +26,7 @@ const VIEWS: Record<View, { title: string; about: string; now?: boolean }> = {
   'no-next-step': { title: 'No next step', about: 'Open needs with no open task', now: true },
   'no-leader': { title: 'Never given to a leader', about: 'Needs with no owner and no assigned task' },
   'slow-first-touch': { title: 'First touch took too long', about: `No contact within ${FIRST_TOUCH_GOAL_H} hours of being flagged` },
+  [GRIEF]: { title: 'Missed 90-day grief contact', about: `No contact logged between ${GRIEF_FROM} and ${GRIEF_TO} days after a loss was flagged, in the last 15 months` },
   'open-past-72h': { title: 'Not closed within 72 hours', about: 'Closed later than three days, or still open' },
 }
 const SHOW = 200
@@ -37,32 +39,33 @@ const has = <T extends string>(list: readonly T[], v: string): v is T => (list a
 export default async function AccountabilityList({ params, searchParams }: { params: Promise<{ view: string }>; searchParams: Promise<{ range?: string; team?: string; campus?: string }> }) {
   await requireStaff()
   const [{ view }, sp] = await Promise.all([params, searchParams])
-  if (!has(TASK_VIEWS, view) && !has(NEED_VIEWS, view)) notFound()
+  if (view !== GRIEF && !has(TASK_VIEWS, view) && !has(NEED_VIEWS, view)) notFound()
   const range = parseRange(sp.range)
   const campus = parseCampus(sp.campus)
   const admin = createAdminClient()
-  const [d, sb, members] = await Promise.all([loadAccountability(admin, range), createClient(), campus ? loadMembers(admin) : null])
+  const [d, grief, sb, members] = await Promise.all([view === GRIEF ? null : loadAccountability(admin, range), view === GRIEF ? loadGrief(admin) : [], createClient(), campus ? loadMembers(admin) : null])
   const inCampus = members && new Set(members.filter((m) => m.campus_id === campus).map((m) => m.id))
   const here = (x: { person_id: string }) => !inCampus || inCampus.has(x.person_id)
   const isTask = has(TASK_VIEWS, view)
-  const team = isTask && sp.team ? d.leaders.find((l) => l.id === sp.team) : undefined
+  const team = isTask && sp.team ? d?.leaders.find((l) => l.id === sp.team) : undefined
   if (isTask && sp.team && !team) notFound()
 
-  const ids = isTask
+  const missed = grief.filter((g) => !g.called && here(g))
+  const ids = !d ? missed.map((g) => g.id) : isTask
     ? d.taskLists[view as TaskView].filter((t) => here(t) && (!team || t.assignee_team_id === team.id)).map((t) => t.id)
     : d.needLists[view as NeedView].filter(here).map((c) => c.id)
-  const items = (isTask ? await taskItems(sb, ids) : await needItems(sb, ids, view as NeedView)).sort((a, b) => a.sort.localeCompare(b.sort))
+  const items = (!d ? await griefItems(sb, missed) : isTask ? await taskItems(sb, ids) : await needItems(sb, ids, view as NeedView)).sort((a, b) => a.sort.localeCompare(b.sort))
   // Finished work reads best newest first; anything still waiting, oldest first.
-  if (!VIEWS[view].now) items.reverse()
+  if (!VIEWS[view].now && d) items.reverse()
   const hidden = ids.length - items.length
   const v = VIEWS[view]
 
   return (
     <div className="mx-auto max-w-4xl">
-      {campus
-        ? <Link href={`/admin/insights?range=${range}&campus=${campus}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Insights for {CAMPUS_LABELS[campus]}</Link>
+      {campus || !d
+        ? <Link href={`/admin/insights?range=${range}${campus ? `&campus=${campus}` : ''}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Insights{campus && ` for ${CAMPUS_LABELS[campus]}`}</Link>
         : <Link href={`/admin/insights/accountability?range=${range}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Accountability</Link>}
-      <PageTitle title={v.title} subtitle={`${v.about} · ${v.now ? 'right now' : RANGE_LABEL[range]}`} />
+      <PageTitle title={v.title} subtitle={d ? `${v.about} · ${v.now ? 'right now' : RANGE_LABEL[range]}` : v.about} />
       {campus && (
         <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
           <span>Showing <strong className="font-semibold">{CAMPUS_LABELS[campus]}</strong></span>
@@ -115,6 +118,21 @@ async function taskItems(sb: Sb, ids: string[]): Promise<Item[]> {
       tag: t.escalation_level > 1 && <Pill tone="warn">Step {t.escalation_level}</Pill>,
       note: done ? `Due ${day(t.due_on)}${t.completed_at ? `, done ${day(t.completed_at)}` : ''}` : dueLabel(t.due_on, today),
       bad: !done && t.due_on < today, sort: t.due_on,
+    }
+  })
+}
+
+/** Families still without a later contact come first, then the rest; the longest wait leads each group. */
+async function griefItems(sb: Sb, missed: Awaited<ReturnType<typeof loadGrief>>): Promise<Item[]> {
+  const byId = new Map(missed.map((g) => [g.id, g]))
+  return (await loadNeedDetails(sb, missed.map((g) => g.id))).map((c) => {
+    const { lastContact, contactedLate } = byId.get(c.id)!
+    return {
+      id: c.id, personId: c.person_id, name: nameOf(c.person)?.display_name ?? 'Member',
+      // The list spans two calendar years, so the year matters.
+      what: `Loss flagged ${day(c.opened_at)}, ${c.opened_at.slice(0, 4)} · ${nameOf(c.team)?.name ?? 'No owner'}`,
+      tag: null, note: !lastContact ? 'No contact logged' : `${contactedLate ? 'Contacted later' : 'Last contact'}, ${day(lastContact).replace(' ', '\u00a0')}`, bad: !contactedLate,
+      sort: `${contactedLate ? 1 : 0}${c.opened_at}`,
     }
   })
 }
