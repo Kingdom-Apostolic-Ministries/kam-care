@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
 import { addDays, CHURCH_TZ, daysBetween, todayISO } from '@/lib/dates'
-import { all, FIRST_TOUCH_GOAL_H, hoursToFirstTouch, rate72, type Range } from './insights'
+import { all, FIRST_TOUCH_GOAL_H, hoursToFirstTouch, missed72, rate72, type Range } from './insights'
 
 type Db = SupabaseClient<Database>
 
@@ -16,6 +16,13 @@ type TaskRow = {
   id: string; case_id: string | null; assignee_team_id: string | null; due_on: string; status: string
   outcome: string | null; completed_at: string | null; escalated_at: string | null
 }
+
+/** Lists behind the numbers on the Accountability page, each at /admin/insights/accountability/<key>. */
+export const TASK_VIEWS = ['overdue', 'unassigned', 'with-pastor', 'escalated', 'late', 'not-logged'] as const
+export const NEED_VIEWS = ['no-first-touch', 'no-next-step', 'no-leader', 'slow-first-touch', 'open-past-72h'] as const
+export type TaskView = (typeof TASK_VIEWS)[number]
+export type NeedView = (typeof NEED_VIEWS)[number]
+export type View = TaskView | NeedView
 
 export type LeaderRow = {
   id: string; name: string; subtitle: string | null; kind: string; personId: string | null; campusId: string | null; servesYouth: boolean
@@ -69,6 +76,8 @@ export async function loadAccountability(db: Db, range: Range) {
   const lastContact = new Map<string, string>()
   for (const t of touches) if (t.occurred_at > (lastContact.get(t.by_team_id!) ?? '')) lastContact.set(t.by_team_id!, t.occurred_at)
 
+  const isEscalated = (t: TaskRow) => t.outcome !== 'needs_pastor' && !!t.escalated_at && t.escalated_at >= start
+
   // ── Leaders ──
   const byTeam = new Map<string, TaskRow[]>()
   for (const t of tasks) if (t.assignee_team_id) byTeam.set(t.assignee_team_id, [...(byTeam.get(t.assignee_team_id) ?? []), t])
@@ -86,7 +95,7 @@ export async function loadAccountability(db: Db, range: Range) {
       campusId: team.campus_id, servesYouth: team.serves_youth,
       due: period.length, onTime, done: done.length, logged: done.filter((t) => loggedTasks.has(t.id)).length,
       open, overdue: late.length, oldestDays,
-      escalated: mine.filter((t) => t.outcome !== 'needs_pastor' && !!t.escalated_at && t.escalated_at >= start).length,
+      escalated: mine.filter(isEscalated).length,
       withPastor: mine.filter(withPastor).length,
       lastContact: lastContact.get(team.id) ?? null,
       status: oldestDays >= LATE_DAYS || slow ? 'follow_up' : period.length || open ? 'on_track' : 'no_tasks',
@@ -97,34 +106,65 @@ export async function loadAccountability(db: Db, range: Range) {
 
   // ── Each step of the process, this period and the one before ──
   const assignedCases = new Set(tasks.filter((t) => t.case_id && t.assignee_team_id).map((t) => t.case_id))
+  const isTouchable = (c: { opened_at: string; first_touch_at: string | null }) => !!c.first_touch_at || now - Date.parse(c.opened_at) > FIRST_TOUCH_GOAL_H * 3_600_000
+  const touchedInTime = (c: { opened_at: string; first_touch_at: string | null }) => { const h = hoursToFirstTouch(c); return h !== null && h <= FIRST_TOUCH_GOAL_H }
+  const hasLeader = (c: { id: string; owner_team_id: string | null }) => !!c.owner_team_id || assignedCases.has(c.id)
   const steps = (cs: typeof cases, tk: TaskRow[]) => {
-    const touchable = cs.filter((c) => c.first_touch_at || now - Date.parse(c.opened_at) > FIRST_TOUCH_GOAL_H * 3_600_000)
+    const touchable = cs.filter(isTouchable)
     const due = tk.filter((t) => judged(t, today))
     const done = due.filter((t) => t.status === 'done')
     return {
-      assigned: share(cs.filter((c) => c.owner_team_id || assignedCases.has(c.id)).length, cs.length),
-      firstTouch: share(touchable.filter((c) => { const h = hoursToFirstTouch(c); return h !== null && h <= FIRST_TOUCH_GOAL_H }).length, touchable.length),
+      assigned: share(cs.filter(hasLeader).length, cs.length),
+      firstTouch: share(touchable.filter(touchedInTime).length, touchable.length),
       onTime: share(due.filter(doneOnTime).length, due.length),
       logged: share(done.filter((t) => loggedTasks.has(t.id)).length, done.length),
       closed72: rate72(cs, now),
     }
   }
-  const current = steps(cases.filter((c) => c.opened_at >= start), tasks.filter((t) => t.due_on >= from))
+  const periodCases = cases.filter((c) => c.opened_at >= start)
+  const periodTasks = tasks.filter((t) => t.due_on >= from)
+  const current = steps(periodCases, periodTasks)
   const prior = steps(cases.filter((c) => c.opened_at < start), tasks.filter((t) => t.due_on >= priorFrom && t.due_on < from))
 
   // ── Gaps open right now ──
   const withOpenTask = new Set(tasks.filter((t) => isOpen(t) && t.case_id).map((t) => t.case_id))
   const active = openCases.filter((c) => !c.snoozed_until || c.snoozed_until <= today)
   const openTasks = tasks.filter(isOpen)
-  const gaps = {
-    overdue: openTasks.filter((t) => isOverdue(t, today)).length,
-    untouched: active.filter((c) => !c.first_touch_at && now - Date.parse(c.opened_at) > FIRST_TOUCH_GOAL_H * 3_600_000).length,
-    noNextStep: active.filter((c) => !withOpenTask.has(c.id)).length,
-    unassigned: openTasks.filter((t) => !t.assignee_team_id).length,
-    withPastor: openTasks.filter(withPastor).length,
+  // Every count below, and each step's misses, is the length of one of these lists, so a number
+  // always matches what opens when it's clicked.
+  const periodDone = periodTasks.filter((t) => t.status === 'done')
+  const taskLists: Record<TaskView, TaskRow[]> = {
+    overdue: openTasks.filter((t) => isOverdue(t, today)),
+    unassigned: openTasks.filter((t) => !t.assignee_team_id),
+    'with-pastor': openTasks.filter(withPastor),
+    escalated: tasks.filter(isEscalated),
+    late: periodTasks.filter((t) => judged(t, today) && !doneOnTime(t)),
+    'not-logged': periodDone.filter((t) => !loggedTasks.has(t.id)),
   }
-  return { leaders, current, prior, gaps }
+  const needLists: Record<NeedView, { id: string }[]> = {
+    'no-first-touch': active.filter((c) => !c.first_touch_at && isTouchable(c)),
+    'no-next-step': active.filter((c) => !withOpenTask.has(c.id)),
+    'no-leader': periodCases.filter((c) => !hasLeader(c)),
+    'slow-first-touch': periodCases.filter((c) => isTouchable(c) && !touchedInTime(c)),
+    'open-past-72h': periodCases.filter((c) => missed72(c, now)),
+  }
+  return { leaders, current, prior, taskLists, needLists }
 }
+
+const CHUNK = 100
+/** Reads rows by id in small batches, so a long list doesn't overflow the request URL. */
+async function byIds<T>(ids: string[], q: (ids: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  const parts = await Promise.all(Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => q(ids.slice(i * CHUNK, (i + 1) * CHUNK))))
+  return parts.flatMap(({ data, error }) => { if (error) throw error; return data ?? [] })
+}
+
+/** Names and details for one list. Pass the viewer's own client, so RLS hides what they may not see. */
+export const loadTaskDetails = (sb: Db, ids: string[]) =>
+  byIds(ids, (some) => sb.from('tasks')
+    .select('id, title, due_on, status, completed_at, escalation_level, person_id, person:people!tasks_person_id_fkey(display_name), team:care_teams!tasks_assignee_team_id_fkey(name)').in('id', some))
+export const loadNeedDetails = (sb: Db, ids: string[]) =>
+  byIds(ids, (some) => sb.from('care_cases')
+    .select('id, action_title, urgency, status, opened_at, first_touch_at, closed_at, person_id, person:people!care_cases_person_id_fkey(display_name), team:care_teams(name)').in('id', some))
 
 /** The oldest overdue tasks and untouched needs. Pass the viewer's own client, so RLS hides what they may not see. */
 export async function loadStuck(sb: Db) {
