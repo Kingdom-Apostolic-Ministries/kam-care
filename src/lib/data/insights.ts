@@ -94,8 +94,32 @@ export const loadMembers = (db: Db) =>
 export const MIN_SAMPLE = 5
 /** How long a lapsed member has to come back, and the window for a bereaved family's 90-day call. */
 const RETURN_DAYS = 60
-const GRIEF_FROM = 75
-const GRIEF_TO = 120
+export const GRIEF_FROM = 75
+export const GRIEF_TO = 120
+
+/**
+ * Bereaved families from the last 15 months whose 90-day window has fully passed, and whether anyone
+ * logged a contact in it. Doesn't depend on the period on screen. Leaves out people since archived or deceased.
+ */
+export async function loadGrief(db: Db) {
+  const now = Date.now()
+  const ago = (d: number) => new Date(now - d * 86_400_000).toISOString()
+  const cases = await all((f, t) => db.from('care_cases').select('id, person_id, opened_at, person:people!care_cases_person_id_fkey!inner(archived, deceased)')
+    .eq('moment_type', 'bereavement').gt('opened_at', ago(455)).lt('opened_at', ago(GRIEF_TO)).eq('person.archived', false).eq('person.deceased', false).order('id').range(f, t))
+  const ids = [...new Set(cases.map((c) => c.person_id))]
+  const touches = (await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
+    all((f, t) => db.from('touches').select('person_id, occurred_at').in('person_id', ids.slice(i * 100, (i + 1) * 100)).gte('occurred_at', ago(455)).order('id').range(f, t))))).flat()
+  return cases.map((c) => {
+    const days = touches.filter((t) => t.person_id === c.person_id).map((t) => ({ at: t.occurred_at, after: (Date.parse(t.occurred_at) - Date.parse(c.opened_at)) / 86_400_000 }))
+    return {
+      id: c.id, person_id: c.person_id,
+      called: days.some((d) => d.after >= GRIEF_FROM && d.after <= GRIEF_TO),
+      /** The latest contact since the loss, and whether it came once the window had passed. */
+      lastContact: days.filter((d) => d.after >= 0).map((d) => d.at).sort().at(-1) ?? null,
+      contactedLate: days.some((d) => d.after > GRIEF_TO),
+    }
+  })
+}
 
 /** Everything on the Insights overview, for one campus or all. The campus table always covers every campus. */
 export async function loadInsights(db: Db, range: Range, campus: string | null = null) {
@@ -107,7 +131,7 @@ export async function loadInsights(db: Db, range: Range, campus: string | null =
   const sixMonthsAgo = new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1).toISOString()
   const caseFrom = [priorStart, sixMonthsAgo, new Date(now - 455 * 86_400_000).toISOString()].sort()[0]
 
-  const [allCases, allTouches, people, consents, checkins, allRatings, allPractical, attendance] = await Promise.all([
+  const [allCases, allTouches, people, consents, checkins, allRatings, allPractical, attendance, allGrief] = await Promise.all([
     all((f, t) => db.from('care_cases').select('id, person_id, status, opened_at, first_touch_at, closed_at, why_flagged, moment_type').gte('opened_at', caseFrom).order('id').range(f, t)),
     all((f, t) => db.from('touches').select('person_id, channel, outcome, occurred_at').gte('occurred_at', priorStart).order('id').range(f, t)),
     loadMembers(db),
@@ -116,6 +140,7 @@ export async function loadInsights(db: Db, range: Range, campus: string | null =
     all((f, t) => db.from('care_ratings').select('person_id, rating, created_at').order('id').range(f, t)),
     all((f, t) => db.from('care_requests').select('person_id, status, created_at').eq('kind', 'practical').in('status', ['approved', 'closed']).gte('created_at', start).order('id').range(f, t)),
     all((f, t) => db.from('attendance').select('person_id, meeting_date').gte('meeting_date', addDays(today, -(days + RETURN_DAYS))).order('id').range(f, t)),
+    loadGrief(db),
   ])
 
   const inRange = (ts: string) => ts >= start
@@ -213,16 +238,7 @@ export async function loadInsights(db: Db, range: Range, campus: string | null =
     return (attByPerson.get(c.person_id) ?? []).some((d) => d > from && d <= to)
   }).length
 
-  // Grief: families whose 90-day window has fully passed. Their calls are read separately, because they
-  // go back further than the period on screen.
-  const bereaved = cases.filter((c) => c.moment_type === 'bereavement' && daysAgo(c.opened_at) > GRIEF_TO && daysAgo(c.opened_at) < 455)
-  const griefIds = [...new Set(bereaved.map((c) => c.person_id))]
-  const griefTouches = (await Promise.all(Array.from({ length: Math.ceil(griefIds.length / 100) }, (_, i) =>
-    all((f, t) => db.from('touches').select('person_id, occurred_at').in('person_id', griefIds.slice(i * 100, (i + 1) * 100)).gte('occurred_at', caseFrom).order('id').range(f, t))))).flat()
-  const griefCalled = bereaved.filter((c) => griefTouches.some((t) => {
-    const after = (Date.parse(t.occurred_at) - Date.parse(c.opened_at)) / 86_400_000
-    return t.person_id === c.person_id && after >= GRIEF_FROM && after <= GRIEF_TO
-  })).length
+  const grief = allGrief.filter((g) => here(g.person_id))
 
   const ciByPerson = new Map<string, { score: number; at: number }[]>()
   for (const c of checkins) ciByPerson.set(c.person_id, [...(ciByPerson.get(c.person_id) ?? []), { score: c.score, at: Date.parse(c.created_at) }])
@@ -238,7 +254,7 @@ export async function loadInsights(db: Db, range: Range, campus: string | null =
   const ratings = allRatings.filter((r) => inRange(r.created_at) && here(r.person_id))
   const outcomes = {
     lapsed: { back: returned, of: lapsed.length },
-    grief: { called: griefCalled, of: bereaved.length },
+    grief: { called: grief.filter((g) => g.called).length, of: grief.length },
     helped: new Set(allPractical.filter((p) => here(p.person_id)).map((p) => p.person_id)).size,
     lift: { points: lifts.length ? lifts.reduce((a, b) => a + b, 0) / lifts.length : null, of: lifts.length },
     rating: { average: ratings.length ? ratings.reduce((a, r) => a + r.rating, 0) / ratings.length : null, of: ratings.length },
