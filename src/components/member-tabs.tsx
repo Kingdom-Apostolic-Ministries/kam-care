@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import clsx from 'clsx'
 import { Suspense } from 'react'
+import { HandHeart, House, ListChecks, ShieldCheck } from 'lucide-react'
 
 const TABS = [
-  { href: '/home', label: 'Home' },
-  { href: '/requests', label: 'My requests' },
-  { href: '/give', label: 'Give' },
-  { href: '/privacy', label: 'Privacy' },
+  { href: '/home', label: 'Home', Icon: House },
+  { href: '/requests', label: 'My requests', Icon: ListChecks },
+  { href: '/give', label: 'Give', Icon: HandHeart },
+  { href: '/privacy', label: 'Privacy', Icon: ShieldCheck },
 ]
 
 export function MemberTabs() {
@@ -31,9 +32,10 @@ function Tabs({ path }: { path: string }) {
           <Link
             key={t.href}
             href={t.href}
-            className={clsx('py-4 text-center text-[15px]', path.startsWith(t.href) ? 'font-semibold text-navy-800' : 'text-ink-muted')}
+            className={clsx('flex flex-col items-center gap-1 pt-2.5 pb-2 text-center text-sm lg:flex-row lg:justify-center lg:gap-2 lg:py-4 lg:text-[15px]', path.startsWith(t.href) ? 'font-semibold text-navy-800' : 'text-ink-muted')}
             aria-current={path.startsWith(t.href) ? 'page' : undefined}
           >
+            <t.Icon className="size-6 lg:size-5" aria-hidden />
             {t.label}
           </Link>
         ))}

@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifyTaskAssigned, runDailyEngine } from '@/lib/care/engine'
 import { writeTouchToOneChurch } from '@/lib/onechurch/sync'
-import type { Channel } from '@/lib/types'
+import type { Channel, TaskOutcome } from '@/lib/types'
 import { todayISO } from '@/lib/dates'
 
 const uuid = z.guid()
@@ -51,14 +51,14 @@ export async function reassignCase(formData: FormData) {
   revalidatePath('/admin')
 }
 
-async function logTouch(caseId: string, personId: string, channel: Channel, summary: string) {
+async function logTouch(caseId: string, personId: string, channel: Channel, summary: string, outcome: TaskOutcome | null = null) {
   const v = await assertStaff()
   const sb = await createClient()
   const { data: c } = await sb.from('care_cases').select('id').eq('id', caseId).eq('person_id', personId).single()
   if (!c) throw new Error('Case not found')
   const { data: touch, error } = await sb
     .from('touches')
-    .insert({ person_id: personId, case_id: caseId, channel, summary, by_user: v.userId })
+    .insert({ person_id: personId, case_id: caseId, channel, summary, outcome, by_user: v.userId })
     .select('id')
     .single()
   if (error) throw error
@@ -66,25 +66,43 @@ async function logTouch(caseId: string, personId: string, channel: Channel, summ
   return sb
 }
 
-const touchSchema = z.object({ caseId: uuid, personId: uuid, channel: z.enum(['text', 'call', 'visit', 'email', 'app', 'card']) })
+const touchSchema = z.object({ caseId: uuid, personId: uuid, channel: z.enum(['text', 'call', 'visit', 'email', 'app', 'card']), outcome: z.enum(['reached', 'left_message']) })
 
-/** Logged when a leader taps Call or Email from the queue. */
+/** Logged once staff say how a call or email went. Opening the dialer alone isn't contact. */
 export async function logQuickTouch(input: z.input<typeof touchSchema>) {
-  const { caseId, personId, channel } = touchSchema.parse(input)
-  await logTouch(caseId, personId, channel, channel === 'call' ? 'Call from care queue' : 'Email from care queue')
+  const { caseId, personId, channel, outcome } = touchSchema.parse(input)
+  const summary = channel === 'email' ? 'Email from care queue' : outcome === 'reached' ? 'Call from care queue' : 'Left a message from care queue'
+  await logTouch(caseId, personId, channel, summary, outcome)
   revalidatePath('/admin')
 }
 
-/** The check button: logs the touch, closes the case and its open tasks. */
-export async function completeCase(formData: FormData) {
+/**
+ * "Mark done": logs the touch, closes the case and its open tasks. With keepLater, only tasks due by
+ * today are finished; the case comes back when the next one is due, so grief follow-ups months out aren't lost.
+ */
+export async function completeCase(formData: FormData): Promise<{ closed: boolean; nextDue: string | null }> {
   const caseId = uuid.parse(formData.get('caseId'))
   const personId = uuid.parse(formData.get('personId'))
   const channel = touchSchema.shape.channel.catch('call').parse(formData.get('channel'))
   const sb = await logTouch(caseId, personId, channel, COMPLETED_SUMMARY)
   const now = new Date().toISOString()
+  if (formData.get('keepLater') === 'on') {
+    const today = todayISO()
+    const { data: next } = await sb.from('tasks').select('due_on').eq('case_id', caseId).in('status', ['scheduled', 'due']).gt('due_on', today).order('due_on').limit(1).maybeSingle()
+    if (next) {
+      const { error: tasksError } = await sb.from('tasks').update({ status: 'done', outcome: 'reached', completed_at: now }).eq('case_id', caseId).in('status', ['scheduled', 'due']).lte('due_on', today)
+      if (tasksError) throw tasksError
+      const { error } = await sb.from('care_cases').update({ due_on: next.due_on, snoozed_until: next.due_on }).eq('id', caseId)
+      if (error) throw error
+      revalidatePath('/admin')
+      return { closed: false, nextDue: next.due_on }
+    }
+  }
   await sb.from('tasks').update({ status: 'done', outcome: 'reached', completed_at: now }).eq('case_id', caseId).in('status', ['scheduled', 'due'])
-  await sb.from('care_cases').update({ status: 'closed', closed_at: now }).eq('id', caseId)
+  const { error } = await sb.from('care_cases').update({ status: 'closed', closed_at: now }).eq('id', caseId)
+  if (error) throw error
   revalidatePath('/admin')
+  return { closed: true, nextDue: null }
 }
 
 const COMPLETED_SUMMARY = 'Care completed from care queue'

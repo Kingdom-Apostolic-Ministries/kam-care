@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, daysBetween, nextAnniversary, todayISO } from '@/lib/dates'
-import type { Channel, MomentType, Urgency } from '@/lib/types'
+import { SAFETY_REASON, type Channel, type MomentType, type Urgency } from '@/lib/types'
 
 type Sb = Awaited<ReturnType<typeof createClient>>
 
@@ -25,22 +25,31 @@ export type QueueRow = {
   dueOn: string | null
   lastTouchAt: string | null
   unassigned: boolean
+  /** Someone may be in danger. Always sorted first. */
+  safety: boolean
+  /** A leader asked for a pastor to step in. */
+  needsPastor: boolean
+  overdue: boolean
+  /** Open follow-ups due after today, which "Mark done" can keep. */
+  laterTasks: number
   snoozedUntil: string | null
   closedAt: string | null
 }
 
-export type QueueFilter = 'all' | 'urgent' | 'mine' | 'sensitive' | 'unassigned' | 'snoozed' | 'done'
+export type QueueFilter = 'all' | 'safety' | 'urgent' | 'overdue' | 'pastor' | 'mine' | 'sensitive' | 'unassigned' | 'snoozed' | 'done'
 
 /** How far back the Done tab looks. */
 export const DONE_DAYS = 30
 
 type CaseRow = {
-  id: string; person_id: string; household_label: string | null; urgency: Urgency; sensitive: boolean; why_flagged: string
+  id: string; person_id: string; household_label: string | null; urgency: Urgency; sensitive: boolean; sensitive_reason: string | null; why_flagged: string
   action_title: string; action_detail: string | null; action_channels: Channel[]; owner_team_id: string | null
   due_on: string | null; snoozed_until: string | null; closed_at: string | null; person: unknown
 }
 
-function toRow(c: CaseRow, lastTouchAt: string | null, unassigned: boolean): QueueRow {
+type OpenTask = { case_id: string | null; assignee_team_id: string | null; due_on: string; outcome: string | null }
+
+function toRow(c: CaseRow, lastTouchAt: string | null, tasks: OpenTask[], today: string): QueueRow {
   const p = c.person as { display_name: string; campus_id: string | null; phone: string | null; email: string | null; campus: { name: string } | null } | null
   return {
     caseId: c.id,
@@ -59,14 +68,18 @@ function toRow(c: CaseRow, lastTouchAt: string | null, unassigned: boolean): Que
     ownerTeamId: c.owner_team_id,
     dueOn: c.due_on,
     lastTouchAt,
-    unassigned,
+    unassigned: !c.owner_team_id || tasks.some((t) => !t.assignee_team_id),
+    safety: c.sensitive_reason === SAFETY_REASON,
+    needsPastor: tasks.some((t) => t.outcome === 'needs_pastor'),
+    overdue: !!c.due_on && c.due_on < today,
+    laterTasks: tasks.filter((t) => t.due_on > today).length,
     snoozedUntil: c.snoozed_until,
     closedAt: c.closed_at,
   }
 }
 
 const CASE_COLUMNS =
-  'id, person_id, household_label, urgency, sensitive, why_flagged, action_title, action_detail, action_channels, owner_team_id, due_on, snoozed_until, closed_at, person:people!care_cases_person_id_fkey(display_name, campus_id, phone, email, campus:campuses(name))'
+  'id, person_id, household_label, urgency, sensitive, sensitive_reason, why_flagged, action_title, action_detail, action_channels, owner_team_id, due_on, snoozed_until, closed_at, person:people!care_cases_person_id_fkey(display_name, campus_id, phone, email, campus:campuses(name))'
 
 /**
  * Care cases the viewer can see (RLS): open ones ranked by urgency, then longest since last touch;
@@ -84,29 +97,34 @@ export async function loadQueue(sb: Sb, campus: string | null, teamIds: string[]
   const caseIds = cases.map((c) => c.id)
   const [{ data: care }, { data: openTasks }] = await Promise.all([
     personIds.length ? sb.from('person_care').select('person_id, last_touch_at').in('person_id', personIds) : Promise.resolve({ data: [] as { person_id: string; last_touch_at: string | null }[] }),
-    caseIds.length ? sb.from('tasks').select('case_id, assignee_team_id').in('case_id', caseIds).in('status', ['scheduled', 'due']) : Promise.resolve({ data: [] as { case_id: string | null; assignee_team_id: string | null }[] }),
+    caseIds.length ? sb.from('tasks').select('case_id, assignee_team_id, due_on, outcome').in('case_id', caseIds).in('status', ['scheduled', 'due']) : Promise.resolve({ data: [] as OpenTask[] }),
   ])
   const lastTouch = new Map((care ?? []).map((c) => [c.person_id, c.last_touch_at]))
-  const unassigned = new Set((openTasks ?? []).filter((t) => !t.assignee_team_id).map((t) => t.case_id))
+  const tasksFor = Map.groupBy(openTasks ?? [], (t) => t.case_id)
+  const row = (c: CaseRow) => toRow(c, lastTouch.get(c.person_id) ?? null, tasksFor.get(c.id) ?? [], today)
   const inCampus = (r: QueueRow) => !campus || r.campusId === campus
   const isSnoozed = (c: CaseRow) => !!c.snoozed_until && c.snoozed_until > today
 
-  const all = cases.map((c) => toRow(c, lastTouch.get(c.person_id) ?? null, unassigned.has(c.id) || !c.owner_team_id)).filter(inCampus)
+  const all = cases.map(row).filter(inCampus)
   const rows = all
     .filter((r) => !r.snoozedUntil || r.snoozedUntil <= today)
     .sort((a, b) => {
+      if (a.safety !== b.safety) return a.safety ? -1 : 1
       const u = URGENCY_RANK[b.urgency] - URGENCY_RANK[a.urgency]
       if (u) return u
       // Longest since last touch first; never touched counts as longest.
       return (a.lastTouchAt ?? '').localeCompare(b.lastTouchAt ?? '')
     })
-  const snoozed = cases.filter(isSnoozed).map((c) => toRow(c, lastTouch.get(c.person_id) ?? null, false)).filter(inCampus)
+  const snoozed = cases.filter(isSnoozed).map(row).filter(inCampus)
     .sort((a, b) => (a.snoozedUntil ?? '').localeCompare(b.snoozedUntil ?? ''))
-  const done = ((closed ?? []) as unknown as CaseRow[]).map((c) => toRow(c, null, false)).filter(inCampus)
+  const done = ((closed ?? []) as unknown as CaseRow[]).map((c) => toRow(c, null, [], today)).filter(inCampus)
 
   const counts: Record<QueueFilter, number> = {
     all: rows.length,
+    safety: rows.filter((r) => r.safety).length,
     urgent: rows.filter((r) => r.urgency === 'urgent').length,
+    overdue: rows.filter((r) => r.overdue).length,
+    pastor: rows.filter((r) => r.needsPastor).length,
     mine: rows.filter((r) => r.ownerTeamId && teamIds.includes(r.ownerTeamId)).length,
     sensitive: rows.filter((r) => r.sensitive).length,
     unassigned: rows.filter((r) => r.unassigned).length,
@@ -121,6 +139,9 @@ export function applyFilter(queue: { rows: QueueRow[]; snoozed: QueueRow[]; done
   switch (filter) {
     case 'snoozed': return queue.snoozed
     case 'done': return queue.done
+    case 'safety': return rows.filter((r) => r.safety)
+    case 'overdue': return rows.filter((r) => r.overdue)
+    case 'pastor': return rows.filter((r) => r.needsPastor)
     case 'urgent': return rows.filter((r) => r.urgency === 'urgent')
     case 'mine': return rows.filter((r) => r.ownerTeamId && teamIds.includes(r.ownerTeamId))
     case 'sensitive': return rows.filter((r) => r.sensitive)

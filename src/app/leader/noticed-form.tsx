@@ -116,7 +116,8 @@ export function NoticedForm() {
 
       <label className="block">
         <span className="mb-1 block text-[15px] font-semibold">Where you saw it</span>
-        <select name="where" defaultValue="facebook" className={inputClass + ' py-3 text-base'}>
+        <select name="where" required defaultValue="" className={inputClass + ' py-3 text-base'}>
+          <option value="" disabled>Choose one</option>
           {WHERE.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
         </select>
       </label>

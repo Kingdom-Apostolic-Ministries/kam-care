@@ -34,3 +34,6 @@ export const CAMPUS_LABELS: Record<string, string> = { indianapolis: 'Indianapol
 export const SENSITIVE_REASONS = [
   'Health', 'Employment and finances', 'Family conflict', 'Addiction', 'Legal', 'Abuse', 'Bereavement', 'Giving pattern',
 ] as const
+
+/** `sensitive_reason` on cases the engine opens when someone may be in danger. */
+export const SAFETY_REASON = 'Safety concern'

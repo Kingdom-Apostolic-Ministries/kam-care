@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
+import { CrisisCard } from '@/components/crisis-help'
 import { requireMember } from '@/lib/auth'
 import { submitCounseling } from '../actions'
-import { BackHeader, StickySubmit, submitClass, textareaClass } from '../parts'
+import { BackHeader, StickySubmit, textareaClass } from '../parts'
+import { SubmitButton } from '../submit-button'
 
 export const metadata: Metadata = { title: 'Counseling' }
 
@@ -18,11 +20,9 @@ export default async function Counseling() {
           <span className="mb-3 block text-[17px] font-semibold">What would you like help with? (optional)</span>
           <textarea name="body" rows={4} maxLength={2000} className={textareaClass} />
         </label>
-        <p className="mt-4 text-[15px] text-ink-muted">
-          If you or someone else is in danger right now, call 911. For a mental health crisis, call or text 988.
-        </p>
+        <CrisisCard className="mt-6" />
         <StickySubmit>
-          <button className={submitClass}>Ask for counseling</button>
+          <SubmitButton>Ask for counseling</SubmitButton>
         </StickySubmit>
       </form>
     </div>

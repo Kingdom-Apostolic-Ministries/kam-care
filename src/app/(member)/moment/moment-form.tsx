@@ -1,9 +1,9 @@
 'use client'
 import { useState } from 'react'
-import { useFormStatus } from 'react-dom'
 import clsx from 'clsx'
 import { submitMoment } from '../actions'
-import { StickySubmit, submitClass, textareaClass } from '../parts'
+import { StickySubmit, textareaClass } from '../parts'
+import { SubmitButton } from '../submit-button'
 
 const TYPES = [
   { value: 'birth', label: 'New baby', happy: true },
@@ -17,11 +17,6 @@ const TYPES = [
   { value: 'job_loss', label: 'Job loss', happy: false },
   { value: 'other', label: 'Something else', happy: null },
 ] as const
-
-function Submit({ ready }: { ready: boolean }) {
-  const { pending } = useFormStatus()
-  return <button disabled={!ready || pending} className={submitClass}>{pending ? 'Sharing…' : 'Share with my care team'}</button>
-}
 
 export function MomentForm({ today }: { today: string }) {
   const [type, setType] = useState<string | null>(null)
@@ -80,7 +75,7 @@ export function MomentForm({ today }: { today: string }) {
         <input type="checkbox" name="remind" className="size-6 accent-[#0b4373]" /> Remind my care team every year on this date
       </label>
       <StickySubmit>
-        <Submit ready={!!type} />
+        <SubmitButton disabled={!type} pendingText="Sharing…">{type ? 'Share with my care team' : 'Pick what happened first'}</SubmitButton>
       </StickySubmit>
     </form>
   )

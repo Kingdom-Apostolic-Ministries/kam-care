@@ -8,12 +8,40 @@ import { buttonClass, cx } from '@/components/ui'
 import type { Channel } from '@/lib/types'
 import { completeCase, logQuickTouch, reassignCase, reopenCase, runOutreach, unsnoozeCase } from './actions'
 
+/** The nightly pass, on demand. It can text leaders, so it asks first. */
 export function RunOutreachButton() {
   const [pending, start] = useTransition()
+  const [asking, setAsking] = useState(false)
+  const [result, setResult] = useState<{ ok?: string; error?: string } | null>(null)
+  function run() {
+    setAsking(false)
+    start(async () => {
+      try {
+        await runOutreach()
+        setResult({ ok: 'Done. The queue is up to date.' })
+      } catch {
+        setResult({ error: 'That didn’t finish. Try again in a few minutes.' })
+      }
+    })
+  }
+  if (asking) {
+    return (
+      <div role="group" aria-label="Check for new needs" className="max-w-sm rounded-xl border border-line bg-white p-4 text-sm">
+        <p>This looks for new care needs and texts leaders about tasks due today. It already runs by itself every morning.</p>
+        <div className="mt-3 flex gap-2">
+          <button className={buttonClass('primary', 'sm')} onClick={run}>Run it now</button>
+          <button className={buttonClass('secondary', 'sm')} onClick={() => setAsking(false)}>Cancel</button>
+        </div>
+      </div>
+    )
+  }
   return (
-    <button className={buttonClass('primary')} disabled={pending} onClick={() => start(() => runOutreach())}>
-      {pending ? 'Running…' : "Run today's outreach"}
-    </button>
+    <span className="flex flex-wrap items-center gap-3">
+      <button className={buttonClass('secondary')} disabled={pending} onClick={() => { setResult(null); setAsking(true) }}>
+        {pending ? 'Checking…' : 'Check for new needs'}
+      </button>
+      {result && <span role="status" className={cx('text-sm', result.error ? 'text-urgent' : 'text-ok')}>{result.error ?? result.ok}</span>}
+    </span>
   )
 }
 
@@ -60,14 +88,14 @@ export function OwnerSelect({ caseId, value, teams }: { caseId: string; value: s
     })
   }
   return (
-    <label className="block text-[11px] text-ink-muted">
+    <label className="block text-xs text-ink-muted">
       Assigned to
       <select
         name="teamId"
         value={selected}
         disabled={pending}
         onChange={(e) => change(e.target.value)}
-        className="mt-0.5 block w-full max-w-[11rem] rounded-lg border border-line bg-white px-2 py-1.5 text-sm text-ink"
+        className="mt-0.5 block w-full min-h-11 rounded-lg border border-line bg-white px-2 py-1.5 text-sm lg:min-h-9 text-ink"
       >
         {!selected && <option value="" disabled>Unassigned</option>}
         {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -77,50 +105,102 @@ export function OwnerSelect({ caseId, value, teams }: { caseId: string; value: s
   )
 }
 
-const iconBtn = 'inline-flex size-9 items-center justify-center rounded-lg border border-line bg-white text-ink hover:bg-canvas'
+const actionBtn = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-2 text-sm whitespace-nowrap font-semibold text-ink hover:bg-canvas lg:min-h-9'
 
-export function DoItButtons(props: { caseId: string; personId: string; phone: string | null; email: string | null; channel: Channel }) {
-  const { caseId, personId, phone, email, channel } = props
+/**
+ * Call, Text, Email and Mark done, with words on every button. Opening the dialer or an email isn't
+ * contact, so staff say how it went before anything is logged. Mark done asks first.
+ */
+export function DoItButtons(props: { caseId: string; personId: string; name: string; phone: string | null; email: string | null; channel: Channel; laterTasks: number }) {
+  const { caseId, personId, name, phone, email, channel, laterTasks } = props
   const [pending, start] = useTransition()
+  const [step, setStep] = useState<'call' | 'email' | 'done' | null>(null)
+  const [note, setNote] = useState<{ ok?: string; error?: string } | null>(null)
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const log = (c: Channel) => start(() => logQuickTouch({ caseId, personId, channel: c }))
-  // After "Mark done" the row leaves the list, so the page shows an Undo banner for it.
-  const markDone = (fd: FormData) =>
+
+  const open = (s: 'call' | 'email' | 'done') => { setNote(null); setStep(s) }
+  const log = (c: 'call' | 'email', outcome: 'reached' | 'left_message') =>
     start(async () => {
-      await completeCase(fd)
-      const next = new URLSearchParams(params)
-      next.set('undo', caseId)
-      router.replace(`${pathname}?${next}`, { scroll: false })
+      try {
+        await logQuickTouch({ caseId, personId, channel: c, outcome })
+        setStep(null)
+        setNote({ ok: 'Logged. Still open until you mark it done.' })
+      } catch {
+        setNote({ error: 'That didn’t save. Try again.' })
+      }
     })
+  const finish = (keepLater: boolean) =>
+    start(async () => {
+      const fd = new FormData()
+      fd.set('caseId', caseId)
+      fd.set('personId', personId)
+      fd.set('channel', channel)
+      if (keepLater) fd.set('keepLater', 'on')
+      try {
+        const res = await completeCase(fd)
+        // The row leaves the list, so the page shows a banner: Undo if it closed, or when it comes back.
+        const next = new URLSearchParams(params)
+        next.delete('undo')
+        next.delete('kept')
+        next.set(res.closed ? 'undo' : 'kept', caseId)
+        router.replace(`${pathname}?${next}`, { scroll: false })
+      } catch {
+        setNote({ error: 'That didn’t save. Try again.' })
+      }
+    })
+
+  const small = cx(buttonClass('secondary', 'sm'), 'min-h-11 lg:min-h-9')
+  const main = cx(buttonClass('primary', 'sm'), 'min-h-11 lg:min-h-9')
   return (
-    <div className="grid w-[5.25rem] grid-cols-2 gap-1.5">
-      {phone ? (
-        <a href={`tel:${phone}`} onClick={() => log('call')} className={iconBtn} aria-label="Call" title="Call">
-          <Phone className="size-4" />
-        </a>
+    <div>
+      {step === null ? (
+        <div className="grid grid-cols-2 gap-2">
+          {phone ? (
+            <a href={`tel:${phone}`} onClick={() => open('call')} className={actionBtn} aria-label={`Call ${name}`}><Phone className="size-4" aria-hidden /> Call</a>
+          ) : <span className={cx(actionBtn, 'opacity-60')}>No phone</span>}
+          <Link href={`/admin/members/${personId}#compose`} className={actionBtn} aria-label={`Text ${name}`}><MessageCircle className="size-4" aria-hidden /> Text</Link>
+          {email ? (
+            <a href={`mailto:${email}`} onClick={() => open('email')} className={actionBtn} aria-label={`Email ${name}`}><Mail className="size-4" aria-hidden /> Email</a>
+          ) : <span className={cx(actionBtn, 'opacity-60')}>No email</span>}
+          <button type="button" onClick={() => open('done')} className={cx(actionBtn, 'border-ok/40 bg-ok-bg text-ok hover:opacity-85')} aria-label={`Mark ${name} done`}><Check className="size-4" aria-hidden /> Mark done</button>
+        </div>
       ) : (
-        <span className={cx(iconBtn, 'opacity-40')} aria-label="No phone on file" title="No phone on file"><Phone className="size-4" /></span>
+        <div role="group" aria-label={step === 'done' ? 'Mark done' : 'How did it go?'} className="rounded-lg bg-canvas p-3 text-sm">
+          {step === 'call' && (
+            <>
+              <p className="font-semibold">How did the call go?</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" disabled={pending} onClick={() => log('call', 'reached')} className={main}>We talked</button>
+                <button type="button" disabled={pending} onClick={() => log('call', 'left_message')} className={small}>Left a message</button>
+                <button type="button" disabled={pending} onClick={() => setStep(null)} className={small}>No answer</button>
+              </div>
+            </>
+          )}
+          {step === 'email' && (
+            <>
+              <p className="font-semibold">Did you send the email?</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" disabled={pending} onClick={() => log('email', 'left_message')} className={main}>Yes, log it</button>
+                <button type="button" disabled={pending} onClick={() => setStep(null)} className={small}>No</button>
+              </div>
+            </>
+          )}
+          {step === 'done' && (
+            <>
+              <p className="font-semibold">{laterTasks ? `Keep the ${laterTasks === 1 ? 'follow-up' : `${laterTasks} follow-ups`} still to come?` : 'Finish this care need?'}</p>
+              <p className="mt-0.5 text-ink-muted">{laterTasks ? 'Keeping them brings this back when the next one is due.' : 'Logs that they were cared for and takes it off the queue.'}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" disabled={pending} onClick={() => finish(laterTasks > 0)} className={main}>{pending ? 'Saving…' : laterTasks ? 'Done for now, keep them' : 'Yes, mark done'}</button>
+                {laterTasks > 0 && <button type="button" disabled={pending} onClick={() => finish(false)} className={small}>Close everything</button>}
+                <button type="button" disabled={pending} onClick={() => setStep(null)} className={small}>Cancel</button>
+              </div>
+            </>
+          )}
+        </div>
       )}
-      <Link href={`/admin/members/${personId}#compose`} className={iconBtn} aria-label="Text" title="Text">
-        <MessageCircle className="size-4" />
-      </Link>
-      {email ? (
-        <a href={`mailto:${email}`} onClick={() => log('email')} className={iconBtn} aria-label="Email" title="Email">
-          <Mail className="size-4" />
-        </a>
-      ) : (
-        <span className={cx(iconBtn, 'opacity-40')} aria-label="No email on file" title="No email on file"><Mail className="size-4" /></span>
-      )}
-      <form action={markDone}>
-        <input type="hidden" name="caseId" value={caseId} />
-        <input type="hidden" name="personId" value={personId} />
-        <input type="hidden" name="channel" value={channel} />
-        <button disabled={pending} className={cx(iconBtn, 'border-navy-100 bg-navy-100 text-navy-900 hover:bg-navy-50')} aria-label="Mark done" title="Mark done">
-          <Check className="size-4" />
-        </button>
-      </form>
+      {note && <p role={note.error ? 'alert' : 'status'} className={cx('mt-1.5 text-xs', note.error ? 'text-urgent' : 'text-ok')}>{note.error ?? note.ok}</p>}
     </div>
   )
 }
@@ -191,6 +271,7 @@ export function QuerySelect({ name, label, value, options }: { name: string; lab
     else next.delete(name)
     next.delete('page')
     next.delete('undo')
+    next.delete('kept')
     router.push(`${pathname}${next.size ? `?${next}` : ''}`, { scroll: false })
   }
   return (

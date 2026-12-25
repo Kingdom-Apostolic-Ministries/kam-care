@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import clsx from 'clsx'
+import { CrisisCard } from '@/components/crisis-help'
 import { submitCheckin } from './actions'
 
 const OPTIONS = [
@@ -12,10 +13,10 @@ const OPTIONS = [
   { score: 1, label: 'Very hard' },
 ]
 
-function Submit({ disabled }: { disabled: boolean }) {
+function Submit() {
   const { pending } = useFormStatus()
   return (
-    <button disabled={disabled || pending} className="w-full rounded-xl bg-navy-800 py-4 text-lg font-semibold text-white hover:bg-navy-700 disabled:opacity-60">
+    <button disabled={pending} className="w-full rounded-xl bg-white py-4 text-lg font-semibold text-navy-900 hover:bg-navy-50 disabled:opacity-60">
       {pending ? 'Sending…' : 'Send check-in'}
     </button>
   )
@@ -44,17 +45,23 @@ export function CheckinCard() {
           ))}
         </div>
       </fieldset>
+      {score === null && <p className="mt-4 text-[16px] text-white/80">Tap one. You can add a note before you send.</p>}
+      {score !== null && (
+      <>
+      {score === 1 && <CrisisCard className="mt-5" title="We're so sorry it's this hard">If you might hurt yourself or you aren&apos;t safe, please reach someone now. You can still send your check-in below.</CrisisCard>}
       <label className="mt-5 block">
         <span className="text-[17px] text-white/85">Want to share more? Only your care team will see it.</span>
         <textarea name="note" rows={3} maxLength={1000} className="mt-3 w-full rounded-xl border border-navy-700 bg-navy-800 p-3 text-white placeholder:text-white/40 focus:border-white focus:outline-none" />
       </label>
-      <label className="mt-4 flex items-center gap-3 text-[17px]">
-        <input type="checkbox" name="wants_contact" defaultChecked={false} className="size-6 accent-[#4a90d9]" />
+      <label className="mt-4 flex min-h-12 items-center gap-3 text-[17px]">
+        <input type="checkbox" name="wants_contact" defaultChecked={false} className="size-6 shrink-0 accent-[#4a90d9]" />
         Have someone from my care team reach out
       </label>
       <div className="mt-6">
-        <Submit disabled={score === null} />
+        <Submit />
       </div>
+      </>
+      )}
     </form>
   )
 }

@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadMember, recentWeekdays } from '@/lib/data/member'
 import { addDays, daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
-import { CAMPUS_LABELS, CHANNEL_LABELS, CHECKIN_LABELS, ROLE_LABELS } from '@/lib/types'
+import { CAMPUS_LABELS, CHANNEL_LABELS, CHECKIN_LABELS, ROLE_LABELS, SAFETY_REASON } from '@/lib/types'
 import { Card, CardHeader, Empty, Initials, PastorsOnly, Pill, buttonClass, cx } from '@/components/ui'
 import { getAccess, getLoginStatus } from '@/lib/accounts'
 import { EditLeader } from '../../teams/edit-leader'
@@ -151,7 +151,15 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               <h2 className="mt-1 mb-4 font-serif text-2xl font-semibold">
                 {c.action_title}{c.action_detail ? <span className="block text-base font-normal text-white/80">{c.action_detail}</span> : null}
               </h2>
+              {c.sensitive_reason === SAFETY_REASON && (
+                <p className="mb-4 rounded-lg bg-urgent-bg px-4 py-3 text-[15px] text-urgent">
+                  <b>Someone may be in danger.</b> Call rather than text. If you believe they are in danger now, call 911 and give their address, and say so if they are in another city. For thoughts of suicide, call 988 with them.
+                  {person.phone && <a href={`tel:${person.phone}`} className="mt-2 block font-semibold underline">Call {person.first_name} at {person.phone}</a>}
+                </p>
+              )}
               <NextActionComposer
+                urgent={c.urgency === 'urgent'}
+                safety={c.sensitive_reason === SAFETY_REASON}
                 personId={person.id}
                 caseId={c.id}
                 suggested={c.suggested_message ?? `Hi ${person.first_name}, it's ${viewer.firstName ?? 'your care team'} from KAM. Thinking of you this week. How are you and the family holding up?`}
@@ -189,6 +197,15 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                   </div>
                 </>
               )}
+            </Card>
+          )}
+
+          {m.otherCases.length > 0 && (
+            <Card className="p-5">
+              <h2 className="font-serif text-lg font-semibold">Also open for {person.first_name}</h2>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {m.otherCases.map((o) => <li key={o.id}><b>{o.action_title}</b> · {o.why_flagged}</li>)}
+              </ul>
             </Card>
           )}
 
