@@ -6,6 +6,7 @@ import { assertStaff } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { personSearchFilters } from '@/lib/person-search'
 import { fillTemplate, sendEmailBatch, sendSms, type DeliveryStatus } from '@/lib/messaging'
+import { TEXTING_KEY, textingOn } from '@/lib/texting'
 import { env } from '@/lib/env'
 import { BUILT_IN_AUDIENCES as BUILT_IN } from '@/lib/audiences'
 
@@ -86,6 +87,7 @@ export async function sendCommunication(input: z.input<typeof SendSchema>): Prom
   const parsed = SendSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Please check the form.' }
   const { subject, body, channels, groupIds, builtIns, personIds } = parsed.data
+  if (channels.includes('text') && !(await textingOn())) return { error: 'Texting is turned off. Refresh the page and pick another way to send.' }
   if (channels.includes('text') && body.length > 1200) return { error: 'Texts can be at most 1,200 characters.' }
 
   const db = createAdminClient()
@@ -222,4 +224,12 @@ export async function deleteGroup(fd: FormData) {
   await createAdminClient().from('contact_groups').delete().eq('id', g)
   revalidatePath('/admin/communications')
   redirect('/admin/communications')
+}
+
+/** Admins switch texting on or off for the whole app. Nothing else is changed or deleted. */
+export async function setTexting(formData: FormData) {
+  await assertStaff({ admin: true })
+  const { error } = await createAdminClient().from('app_settings').upsert({ key: TEXTING_KEY, value: formData.get('on') === 'true', updated_at: new Date().toISOString() })
+  if (error) throw error
+  revalidatePath('/', 'layout')
 }

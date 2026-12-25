@@ -18,11 +18,13 @@ const STATUS_LABEL: Record<string, string> = {
   sent: 'sent', failed: 'failed', not_configured: 'not set up yet', opted_out: 'turned off', no_contact: 'no contact on file',
 }
 
-export function Composer({ groups, initialPeople }: { groups: Group[]; initialPeople: PersonHit[] }) {
+export function Composer({ groups, initialPeople, texting }: { groups: Group[]; initialPeople: PersonHit[]; texting: boolean }) {
   const [groupIds, setGroupIds] = useState<string[]>([])
   const [builtIns, setBuiltIns] = useState<BuiltInAudience[]>([])
   const [people, setPeople] = useState<PersonHit[]>(initialPeople)
-  const [channels, setChannels] = useState<Channel[]>(['app', 'email'])
+  const [picked, setChannels] = useState<Channel[]>(['app', 'email'])
+  const offered = CHANNELS.filter((c) => texting || c.value !== 'text')
+  const channels = picked.filter((c) => texting || c !== 'text')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [state, setState] = useState<SendState>(null)
@@ -78,8 +80,8 @@ export function Composer({ groups, initialPeople }: { groups: Group[]; initialPe
 
       <fieldset>
         <legend className="mb-2 text-sm font-medium">Send by</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {CHANNELS.map((c) => (
+        <div className={cx('grid gap-2', texting ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+          {offered.map((c) => (
             <label key={c.value} className={cx('flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm', channels.includes(c.value) ? 'border-navy-700 bg-navy-50' : 'border-line')}>
               <input type="checkbox" checked={channels.includes(c.value)} onChange={() => toggle(channels, setChannels, c.value)} className="mt-0.5 size-5 shrink-0 accent-navy-800" />
               <span><b className="block">{c.label}</b><span className="text-ink-muted">{c.hint}</span></span>

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
+import { textingOn } from '@/lib/texting'
 import { dueLabel, fmtLong, fmtShort, todayISO } from '@/lib/dates'
 import { Card, CardHeader, Empty, PageTitle, Pill, SensitivePill, UrgencyPill, buttonClass, cx, linkButtonClass } from '@/components/ui'
 import { DONE_DAYS, applyFilter, loadQueue, type QueueFilter } from '@/lib/data/queue'
@@ -39,10 +40,11 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
   const filter = (FILTER_KEYS.includes(sp.filter as QueueFilter) ? sp.filter : 'all') as QueueFilter
   const sb = await createClient()
 
-  const [{ data: campuses }, { data: teams }, queue] = await Promise.all([
+  const [{ data: campuses }, { data: teams }, queue, texting] = await Promise.all([
     sb.from('campuses').select('id, name').order('sort'),
     sb.from('care_teams').select('id, name').eq('active', true).order('name'),
     loadQueue(sb, campus, viewer.teamIds),
+    textingOn(),
   ])
   const team = teams?.some((t) => t.id === sp.team) ? sp.team! : ''
   const size = PAGE_SIZES.includes(Number(sp.size)) ? Number(sp.size) : DEFAULT_PAGE_SIZE
@@ -177,7 +179,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
                     <UnsnoozeButton caseId={r.caseId} />
                   </div>
                 ) : (
-                  <DoItButtons caseId={r.caseId} personId={r.personId} name={r.name} phone={r.phone} email={r.email} channels={r.channels} laterTasks={r.laterTasks} />
+                  <DoItButtons caseId={r.caseId} personId={r.personId} name={r.name} phone={r.phone} email={r.email} channels={r.channels} laterTasks={r.laterTasks} texting={texting} />
                 )}
               </li>
             ))}

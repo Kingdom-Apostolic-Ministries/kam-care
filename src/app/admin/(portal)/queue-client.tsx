@@ -8,7 +8,7 @@ import { buttonClass, cx } from '@/components/ui'
 import type { Channel } from '@/lib/types'
 import { completeCase, logQuickTouch, reassignCase, reopenCase, runOutreach, unsnoozeCase } from './actions'
 
-/** The nightly pass, on demand. It can text leaders, so it asks first. */
+/** The nightly pass, on demand. It can message leaders, so it asks first. */
 export function RunOutreachButton() {
   const [pending, start] = useTransition()
   const [asking, setAsking] = useState(false)
@@ -27,7 +27,7 @@ export function RunOutreachButton() {
   if (asking) {
     return (
       <div role="group" aria-label="Check for new needs" className="max-w-sm rounded-xl border border-line bg-white p-4 text-sm">
-        <p>This looks for new care needs and texts leaders about tasks due today. It already runs by itself every morning.</p>
+        <p>This looks for new care needs and lets leaders know about tasks due today. It already runs by itself every morning.</p>
         <div className="mt-3 flex gap-2">
           <button className={buttonClass('primary', 'sm')} onClick={run}>Run it now</button>
           <button className={buttonClass('secondary', 'sm')} onClick={() => setAsking(false)}>Cancel</button>
@@ -115,8 +115,11 @@ const actionBtnMain = `${actionBase} border-navy-800 bg-navy-800 font-semibold t
  * plan suggests is filled in; the rest stay quiet. Opening the dialer or an email isn't
  * contact, so staff say how it went before anything is logged. Mark done asks first.
  */
-export function DoItButtons(props: { caseId: string; personId: string; name: string; phone: string | null; email: string | null; channels: Channel[]; laterTasks: number }) {
-  const { caseId, personId, name, phone, email, channels, laterTasks } = props
+export function DoItButtons(props: { caseId: string; personId: string; name: string; phone: string | null; email: string | null; channels: Channel[]; laterTasks: number; texting: boolean }) {
+  const { caseId, personId, name, phone, email, laterTasks, texting } = props
+  // With texting off, a plan that only suggests a text falls back to a call, then an email.
+  const planned = texting ? props.channels : props.channels.filter((c) => c !== 'text')
+  const channels: Channel[] = planned.length ? planned : ['call', 'email']
   const channel = channels[0] ?? 'call'
   const suggested = channels.find((c) => (c === 'call' && phone) || (c === 'text' && phone) || (c === 'email' && email))
   const btn = (c: Channel) => (c === suggested ? actionBtnMain : actionBtn)
@@ -168,11 +171,11 @@ export function DoItButtons(props: { caseId: string; personId: string; name: str
           {phone ? (
             <a href={`tel:${phone}`} onClick={() => open('call')} className={btn('call')} aria-label={`Call ${name}${hint('call')}`}><Phone className="size-4" aria-hidden /> Call</a>
           ) : <span className={cx(actionBtn, 'opacity-60')}>No phone</span>}
-          <Link href={`/admin/members/${personId}#compose`} className={btn('text')} aria-label={`Text ${name}${hint('text')}`}><MessageCircle className="size-4" aria-hidden /> Text</Link>
+          {texting && <Link href={`/admin/members/${personId}#compose`} className={btn('text')} aria-label={`Text ${name}${hint('text')}`}><MessageCircle className="size-4" aria-hidden /> Text</Link>}
           {email ? (
             <a href={`mailto:${email}`} onClick={() => open('email')} className={btn('email')} aria-label={`Email ${name}${hint('email')}`}><Mail className="size-4" aria-hidden /> Email</a>
           ) : <span className={cx(actionBtn, 'opacity-60')}>No email</span>}
-          <button type="button" onClick={() => open('done')} className={actionBtn} aria-label={`Mark ${name} done`}><Check className="size-4 text-ok" aria-hidden /> Mark done</button>
+          <button type="button" onClick={() => open('done')} className={cx(actionBtn, !texting && 'col-span-2')} aria-label={`Mark ${name} done`}><Check className="size-4 text-ok" aria-hidden /> Mark done</button>
         </div>
       ) : (
         <div role="group" aria-label={step === 'done' ? 'Mark done' : 'How did it go?'} className="rounded-lg bg-canvas p-3 text-sm">

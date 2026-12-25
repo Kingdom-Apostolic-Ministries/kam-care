@@ -14,7 +14,7 @@ const ITEMS = [
   { value: 'other', title: 'Other resources', sub: 'Community partners, 211' },
 ]
 
-export function HelpForm() {
+export function HelpForm({ texting }: { texting: boolean }) {
   const [picked, setPicked] = useState<string[]>([])
   return (
     <form action={submitPractical}>
@@ -43,8 +43,8 @@ export function HelpForm() {
       </label>
       <label className="mt-6 block">
         <span className="mb-3 block text-lg font-semibold">Best way to reach you</span>
-        <select name="contact_pref" defaultValue="text" className={textareaClass + ' py-3'}>
-          <option value="text">Text me</option>
+        <select name="contact_pref" defaultValue={texting ? 'text' : 'call'} className={textareaClass + ' py-3'}>
+          {texting && <option value="text">Text me</option>}
           <option value="call">Call me</option>
           <option value="email">Email me</option>
         </select>

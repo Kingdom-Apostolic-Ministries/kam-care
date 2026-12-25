@@ -6,6 +6,7 @@ import { Lock } from 'lucide-react'
 import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { textingOn } from '@/lib/texting'
 import { loadMember, recentWeekdays } from '@/lib/data/member'
 import { addDays, daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
 import { CAMPUS_LABELS, CHANNEL_LABELS, CHECKIN_LABELS, ROLE_LABELS, SAFETY_REASON } from '@/lib/types'
@@ -31,7 +32,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
   const { person, care, consent, openCase: c } = m
   const today = todayISO()
-  const [login, accessMap] = await Promise.all([getLoginStatus(person.id, person.email), getAccess([person.id])])
+  const [login, accessMap, texting] = await Promise.all([getLoginStatus(person.id, person.email), getAccess([person.id]), textingOn()])
   const access = accessMap.get(person.id) ?? null
   const isLeader = m.leaderEntries.length > 0 || m.onTeams.length > 0 || (!!access && access.role !== 'member')
   const editProps = { personId: person.id, access, isSelf: viewer.personId === person.id, viewerIsPastor: viewer.role === 'pastor' }
@@ -158,6 +159,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 </p>
               )}
               <NextActionComposer
+                texting={texting}
                 urgent={c.urgency === 'urgent'}
                 safety={c.sensitive_reason === SAFETY_REASON}
                 personId={person.id}
@@ -191,10 +193,12 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     <p className="mb-2 text-xs text-ink-muted">Adds a check-in call for their leader, due one week from today.</p>
                     <CheckInNextWeek personId={person.id} teams={m.teams} defaultTeam={m.primaryTeam?.id ?? null} />
                   </div>
-                  <div className="mt-6 border-t border-line pt-4">
-                    <h3 className="mb-2 text-sm font-semibold">Send a text</h3>
-                    <TextComposer personId={person.id} />
-                  </div>
+                  {texting && (
+                    <div className="mt-6 border-t border-line pt-4">
+                      <h3 className="mb-2 text-sm font-semibold">Send a text</h3>
+                      <TextComposer personId={person.id} />
+                    </div>
+                  )}
                 </>
               )}
             </Card>
@@ -236,6 +240,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               </ul>
               <div className="p-5 pt-3">
                 <AssignFollowUp
+                  texting={texting}
                   personId={person.id}
                   caseId={c?.id ?? null}
                   teams={m.teams}

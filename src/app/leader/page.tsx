@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { AssignmentList } from '@/components/assignment-list'
 import { CrisisCard } from '@/components/crisis-help'
+import { textingOn } from '@/lib/texting'
 import { requireLeader } from '@/lib/auth'
 import { youthScope } from '@/lib/youth-access'
 import { createClient } from '@/lib/supabase/server'
@@ -63,7 +64,7 @@ export default async function LeaderHome() {
         )}
         {!list.length && (
           <p className="rounded-xl border border-line bg-white p-6 text-lg text-ink-muted">
-            No open assignments right now. New ones will arrive here and by text.
+            No open assignments right now. New ones will arrive here and by {(await textingOn()) ? 'text' : 'email'}.
           </p>
         )}
         {!!list.length && (

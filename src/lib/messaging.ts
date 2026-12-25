@@ -1,12 +1,15 @@
 import 'server-only'
 import { env } from '@/lib/env'
+import { textingOn } from '@/lib/texting'
 
+/** not_configured also covers texting being switched off: nothing was sent. */
 export type DeliveryStatus = 'sent' | 'failed' | 'not_configured'
 
-/** Sends a text through Twilio. Returns not_configured when Twilio isn't set up yet. */
+/** Sends a text through Twilio. Returns not_configured when texting is off or Twilio isn't set up yet. */
 export async function sendSms(to: string | null | undefined, body: string): Promise<DeliveryStatus> {
   const { accountSid, authToken, messagingServiceSid } = env.twilio
   if (!to) return 'failed'
+  if (!(await textingOn())) return 'not_configured'
   if (!accountSid || !authToken || !messagingServiceSid) {
     console.info('[sms:not_configured]', to.slice(-4), body.slice(0, 60))
     return 'not_configured'
