@@ -8,7 +8,9 @@ import { ConnectionBadge, ViewerBadge } from './shell-status'
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="lg:flex lg:min-h-dvh">
-      <aside className="gold-rule relative bg-navy-900 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[220px] lg:shrink-0 lg:flex-col">
+      <aside className="relative bg-navy-900 text-white lg:w-[220px] lg:shrink-0">
+        {/* The layout switch sits above the page, so a full-height sidebar would run off the bottom. */}
+        <div className="gold-rule lg:sticky lg:top-0 lg:flex lg:h-[calc(100dvh-var(--layout-toggle-h))] lg:flex-col lg:overflow-y-auto">
         <Suspense fallback={null}>
           <ViewSwitcher current="admin" className="px-4 pt-3 lg:flex-wrap" />
         </Suspense>
@@ -29,6 +31,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Suspense fallback={<div className="h-14 rounded-lg bg-white/5" />}>
             <ConnectionBadge />
           </Suspense>
+        </div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>

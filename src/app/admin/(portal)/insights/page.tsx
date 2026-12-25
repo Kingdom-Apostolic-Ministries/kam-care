@@ -80,7 +80,8 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
       <Card className="mt-6 overflow-hidden">
         <CardHeader title="Campus scorecard" />
-        <div className="overflow-x-auto">
+        {/* relative keeps the screen-reader-only text inside, so it can't widen the page. */}
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="bg-canvas text-left text-xs tracking-wider text-ink-muted uppercase">
               <tr>

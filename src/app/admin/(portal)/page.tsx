@@ -89,7 +89,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
         }
       />
 
-      <nav aria-label="Needs attention first" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <nav aria-label="Needs attention first" className="mb-4 flex flex-wrap gap-2 md:mb-6 md:grid md:grid-cols-3 md:gap-3 xl:grid-cols-5">
         {ATTENTION.map((a) => {
           const n = queue.counts[a.key]
           const on = filter === a.key
@@ -99,16 +99,17 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               href={href(on ? 'all' : a.key)}
               aria-current={on ? 'true' : undefined}
               className={cx(
-                'flex min-h-16 items-center gap-3 rounded-xl border p-3 hover:border-navy-700',
-                a.key === 'safety' && 'col-span-2 md:col-span-1',
+                // Phones get one short row: safety always, the rest only when someone is waiting.
+                'min-h-11 items-center gap-2 rounded-xl border px-3 py-1.5 hover:border-navy-700 md:flex md:min-h-16 md:gap-3 md:p-3',
+                n || on || a.key === 'safety' ? 'flex' : 'hidden',
                 n && a.bad ? 'border-urgent/30 bg-urgent-bg' : 'border-line bg-white',
                 on && 'ring-2 ring-navy-800',
               )}
             >
-              <span className={cx('min-w-8 text-center text-2xl font-semibold tabular-nums', !n ? 'text-ink-muted' : a.bad ? 'text-urgent' : 'text-ink')}>{n}</span>
+              <span className={cx('text-lg font-semibold tabular-nums md:min-w-8 md:text-center md:text-2xl', !n ? 'text-ink-muted' : a.bad ? 'text-urgent' : 'text-ink')}>{n}</span>
               <span>
                 <span className="block text-sm leading-tight font-semibold">{a.label}</span>
-                <span className="block text-xs text-ink-muted">{n ? a.hint : 'None right now'}</span>
+                <span className="hidden text-xs text-ink-muted md:block">{n ? a.hint : 'None right now'}</span>
               </span>
             </Link>
           )
@@ -131,7 +132,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               Done for now: <span className="font-semibold">{justKept.name}</span>. Comes back {fmtShort(justKept.snoozedUntil)} for the next follow-up.
             </p>
           )}
-          <div className="flex flex-wrap gap-2 px-5 pb-3">
+          <div className="hidden flex-wrap gap-2 px-5 pb-3 md:flex">
             {FILTERS.map((f) => (
               <Link
                 key={f.key}
@@ -145,10 +146,11 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               </Link>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-5 py-3">
+          <div className="grid grid-cols-2 items-center gap-x-3 gap-y-2 border-t border-line px-5 py-3 md:flex md:flex-wrap md:gap-x-5">
+            <QuerySelect name="filter" label="Showing" className="flex md:hidden" value={filter === 'all' ? '' : filter} options={[...FILTERS, ...ATTENTION.filter((a) => a.key === filter)].map((f) => ({ value: f.key === 'all' ? '' : f.key, label: `${f.label} · ${queue.counts[f.key]}` }))} />
             <QuerySelect name="team" label="Assigned to" value={team} options={[{ value: '', label: 'Anyone' }, ...(teams ?? []).map((t) => ({ value: t.id, label: t.name }))]} />
-            <QuerySelect name="size" label="Show" value={String(size)} options={PAGE_SIZES.map((n) => ({ value: n === DEFAULT_PAGE_SIZE ? '' : String(n), label: `${n} per page` }))} />
-            <span className="text-sm text-ink-muted sm:ml-auto">
+            <QuerySelect name="size" label="Show" className="hidden md:flex" value={size === DEFAULT_PAGE_SIZE ? '' : String(size)} options={PAGE_SIZES.map((n) => ({ value: n === DEFAULT_PAGE_SIZE ? '' : String(n), label: `${n} per page` }))} />
+            <span className="col-span-2 text-sm text-ink-muted md:ml-auto">
               {filtered.length === 0 ? 'Nothing to show' : `${(page - 1) * size + 1}–${Math.min(page * size, filtered.length)} of ${filtered.length}`}
             </span>
           </div>

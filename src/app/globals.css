@@ -55,12 +55,12 @@
   --color-tile-sky: #e4ebf5;
 }
 
-html { background: var(--color-canvas); }
+html { background: var(--color-canvas); --layout-toggle-h: 2rem; }
 /* Mobile layout on a big screen: a phone-width column. Desktop layout in a small window: scroll sideways. */
 html[data-layout="mobile"] body, html[data-layout="mobile"] .bottom-tabs { max-width: 28rem; margin-inline: auto; }
 html[data-layout="desktop"] body { min-width: 64rem; }
 /* A phone shrinks the desktop page to fit, so enlarge the switch to keep "Mobile" easy to tap. */
-@media (max-device-width: 40rem) { html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
+@media (max-device-width: 40rem) { html[data-layout="desktop"] { --layout-toggle-h: 5.5rem; } html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
 body {
   background: var(--color-canvas);
   color: var(--color-ink);

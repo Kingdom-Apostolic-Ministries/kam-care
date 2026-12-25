@@ -93,8 +93,10 @@ export default async function TeamsPage() {
         <AddLeader />
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <Card className="overflow-hidden">
+      {/* Side by side only when the whole table fits next to the second column. */}
+      <div className="@container">
+      <div className="grid gap-6 @min-[70rem]:grid-cols-[minmax(0,1fr)_300px]">
+        <Card className="min-w-0 overflow-hidden">
           <CardHeader title="Leaders & workload" right={<p className="text-xs text-ink-muted">Capacity = open tasks vs. their weekly limit</p>} />
           {hiddenTasks > 0 && (
             <p className="mx-5 mb-4 rounded-lg bg-urgent-bg p-3 text-sm text-urgent" role="status">
@@ -103,10 +105,10 @@ export default async function TeamsPage() {
             </p>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-sm">
+            <table className="w-full min-w-[800px] text-sm">
               <thead className="bg-canvas text-left text-xs tracking-wider text-ink-muted uppercase">
                 <tr>
-                  {['Leader', 'Can sign in', 'Campus', 'Open', 'Overdue', 'Capacity', 'Gifted for'].map((h) => <th key={h} scope="col" className="px-5 py-3 font-medium">{h}</th>)}
+                  {['Leader', 'Can sign in', 'Campus', 'Open', 'Overdue', 'Capacity', 'Gifted for'].map((h) => <th key={h} scope="col" className="px-3 py-3 font-medium first:pl-5 last:pr-5">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -117,7 +119,7 @@ export default async function TeamsPage() {
                   const ratio = n / t.weekly_capacity
                   return (
                     <tr key={t.id} className="border-t border-line align-top">
-                      <th scope="row" className="px-5 py-3.5 text-left">
+                      <th scope="row" className="py-3.5 pr-3 pl-5 text-left">
                         <Link href={`/admin/teams/${t.id}`} className="block font-semibold hover:underline">{t.name}</Link>
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
                         {t.kind === 'team' && <TeamMembers members={members.get(t.id) ?? []} />}
@@ -133,17 +135,17 @@ export default async function TeamsPage() {
                           <RemoveLeader teamId={t.id} name={t.name} openTasks={n} />
                         </div>
                       </th>
-                      <td className="px-5 py-3.5">
+                      <td className="px-3 py-3.5">
                         <AccessCell kind={t.kind} members={members.get(t.id) ?? []} openTasks={n} />
                       </td>
-                      <td className="px-5 py-3.5">{t.campus_id ? CAMPUS_LABELS[t.campus_id] : 'All'}</td>
-                      <td className="px-5 py-3.5 tabular-nums">{n > 0 ? <Link href={`/admin/teams/${t.id}`} className="font-semibold whitespace-nowrap text-navy-800 underline underline-offset-2" aria-label={`See ${t.name}'s ${n} open assignments`}>{n} · See all</Link> : 0}</td>
-                      <td className={cx('px-5 py-3.5 tabular-nums', late > 0 && 'font-semibold text-urgent')}>{late}</td>
-                      <td className="w-48 px-5 py-3.5">
+                      <td className="px-3 py-3.5">{t.campus_id ? CAMPUS_LABELS[t.campus_id] : 'All'}</td>
+                      <td className="px-3 py-3.5 tabular-nums">{n > 0 ? <Link href={`/admin/teams/${t.id}`} className="font-semibold whitespace-nowrap text-navy-800 underline underline-offset-2" aria-label={`See ${t.name}'s ${n} open assignments`}>{n} · See all</Link> : 0}</td>
+                      <td className={cx('px-3 py-3.5 tabular-nums', late > 0 && 'font-semibold text-urgent')}>{late}</td>
+                      <td className="w-36 px-3 py-3.5">
                         <Bar value={n} max={t.weekly_capacity} tone={over ? 'red' : ratio >= 0.8 ? 'gold' : 'navy'} />
                         <p className="mt-1 text-xs text-ink-muted">{n} of {t.weekly_capacity}{over && ' · over capacity'}</p>
                       </td>
-                      <td className="px-5 py-3.5 text-ink-muted">{t.gifted_for.join(', ')}{t.serves_youth && <span className="mt-1 block"><Pill tone="navy" className="whitespace-nowrap">Youth ministry</Pill></span>}</td>
+                      <td className="py-3.5 pr-5 pl-3 text-ink-muted">{t.gifted_for.join(', ')}{t.serves_youth && <span className="mt-1 block"><Pill tone="navy" className="whitespace-nowrap">Youth ministry</Pill></span>}</td>
                     </tr>
                   )
                 })}
@@ -202,6 +204,7 @@ export default async function TeamsPage() {
             </p>
           </Card>
         </div>
+      </div>
       </div>
     </div>
   )

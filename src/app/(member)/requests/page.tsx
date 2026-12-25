@@ -16,6 +16,7 @@ const TONES = {
 
 const SENT: Record<string, string> = {
   prayer: 'Your prayer request is in. The prayer team is praying with you.',
+  prayer_private: 'Your prayer request is in. Only the pastoral team can read what you wrote.',
   help: 'Your request went to the benevolence team. Someone will reach out the way you asked.',
   pastor: 'A pastor will call you back within 24 hours.',
   counseling: 'Counseling Services will reach out to set up a time.',
