@@ -8,6 +8,7 @@ import clsx from 'clsx'
 const NAV = [
   { group: 'Care', items: [
     { href: '/admin', label: 'Care queue' },
+    { href: '/leader', label: 'My assignments' },
     { href: '/admin/members', label: 'Members' },
     { href: '/admin/teams', label: 'Care teams' },
   ] },
