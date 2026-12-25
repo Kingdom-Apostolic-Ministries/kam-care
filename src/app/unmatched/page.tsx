@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getViewer, homeFor } from '@/lib/auth'
+import { CrisisCard } from '@/components/crisis-help'
 import { Logo } from '@/components/ui'
 
 export const metadata: Metadata = { title: 'Almost there' }
@@ -33,6 +34,7 @@ export default function Unmatched() {
           <li>Need prayer or help right now? Call the church office or speak to any pastor.</li>
         </ul>
       </div>
+      <CrisisCard className="mt-6" />
       <div className="mt-6">
         <Suspense fallback={null}>
           <Status />

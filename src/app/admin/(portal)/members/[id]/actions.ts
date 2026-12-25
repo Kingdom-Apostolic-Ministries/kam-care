@@ -11,7 +11,7 @@ import { addTasks, openCase, teamBySlug } from '@/lib/care/engine'
 import { writeTouchToOneChurch } from '@/lib/onechurch/sync'
 import { sendSms } from '@/lib/messaging'
 import { addDays, todayISO } from '@/lib/dates'
-import { SENSITIVE_REASONS } from '@/lib/types'
+import { SAFETY_REASON, SENSITIVE_REASONS } from '@/lib/types'
 import { env } from '@/lib/env'
 import { getLoginStatus } from '@/lib/accounts'
 import { ACCEPT_PATH } from '@/app/login/paths'
@@ -101,7 +101,8 @@ export async function snoozeCase(_: ActionState, fd: FormData): Promise<ActionSt
     const personId = uuid.parse(fd.get('personId'))
     const caseId = uuid.parse(fd.get('caseId'))
     const { sb } = await verify(personId, caseId)
-    const { data: before } = await sb.from('care_cases').select('snoozed_until').eq('id', caseId).single()
+    const { data: before } = await sb.from('care_cases').select('snoozed_until, sensitive_reason').eq('id', caseId).single()
+    if (before?.sensitive_reason === SAFETY_REASON) return { error: 'A safety concern can’t be snoozed. Call today, or ask another pastor to.' }
     await sb.from('care_cases').update({ snoozed_until: addDays(todayISO(), 3) }).eq('id', caseId)
     return done(personId, 'Snoozed for 3 days.', { kind: 'snooze', caseId, previous: before?.snoozed_until ?? null })
   } catch (e) {

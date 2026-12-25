@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 export function BackHeader({ title, sub }: { title: string; sub?: ReactNode }) {
   return (
     <header className="mb-6">
-      <Link href="/home" className="text-[17px] font-medium text-navy-800">← Home</Link>
-      <h1 className="mt-6 font-serif text-[2rem] leading-tight font-semibold">{title}</h1>
+      <Link href="/home" className="-ml-2 inline-block rounded-lg px-2 py-2 text-[17px] font-medium text-navy-800">← Home</Link>
+      <h1 className="mt-3 font-serif text-[2rem] leading-tight font-semibold">{title}</h1>
       {sub && <p className="mt-2 text-[17px] text-ink-muted">{sub}</p>}
     </header>
   )

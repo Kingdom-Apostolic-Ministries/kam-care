@@ -12,25 +12,33 @@ import { CampusSelect, DoItButtons, OwnerSelect, QuerySelect, ReopenButton, RunO
 export const metadata: Metadata = { title: 'Care queue' }
 
 const FILTERS: { key: QueueFilter; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'urgent', label: 'Urgent' },
+  { key: 'all', label: 'All open' },
   { key: 'mine', label: 'Mine' },
   { key: 'sensitive', label: 'Sensitive' },
-  { key: 'unassigned', label: 'Unassigned' },
   { key: 'snoozed', label: 'Snoozed' },
   { key: 'done', label: 'Done' },
 ]
 
+/** What needs a person first. Each opens the queue filtered to it. */
+const ATTENTION: { key: QueueFilter; label: string; hint: string; bad?: boolean }[] = [
+  { key: 'safety', label: 'Safety concerns', hint: 'Call today', bad: true },
+  { key: 'pastor', label: 'Asked for a pastor', hint: 'A leader needs help', bad: true },
+  { key: 'urgent', label: 'Urgent', hint: 'Due the same day', bad: true },
+  { key: 'overdue', label: 'Overdue', hint: 'Past the due date' },
+  { key: 'unassigned', label: 'No one assigned', hint: 'Pick a leader' },
+]
+const FILTER_KEYS: QueueFilter[] = [...FILTERS, ...ATTENTION].map((f) => f.key)
+
 const PAGE_SIZES = [10, 25, 50, 100]
 const DEFAULT_PAGE_SIZE = 25
 
-type SearchParams = { campus?: string; filter?: string; team?: string; size?: string; page?: string; undo?: string }
+type SearchParams = { campus?: string; filter?: string; team?: string; size?: string; page?: string; undo?: string; kept?: string }
 
 export default async function CareQueuePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const viewer = await requireStaff()
   const sp = await searchParams
   const campus = sp.campus || null
-  const filter = (FILTERS.some((f) => f.key === sp.filter) ? sp.filter : 'all') as QueueFilter
+  const filter = (FILTER_KEYS.includes(sp.filter as QueueFilter) ? sp.filter : 'all') as QueueFilter
   const sb = await createClient()
 
   const [{ data: campuses }, { data: teams }, queue, moments, pulse, sources, outcomes, giving] = await Promise.all([
@@ -51,6 +59,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
   const page = Math.min(pages, Math.max(1, Number(sp.page) || 1))
   const rows = filtered.slice((page - 1) * size, page * size)
   const justDone = sp.undo ? queue.done.find((r) => r.caseId === sp.undo) : undefined
+  const justKept = sp.kept ? queue.snoozed.find((r) => r.caseId === sp.kept) : undefined
   const campusName = campuses?.find((c) => c.id === campus)?.name
 
   const momentCount = (t: string) => moments.counts.get(t as never) ?? 0
@@ -63,6 +72,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
     return `/admin${q.size ? `?${q}` : ''}`
   }
   const href = (f: QueueFilter) => query({ filter: f, page: '' })
+  const today = todayISO()
   const isDone = filter === 'done'
   const isSnoozed = filter === 'snoozed'
 
@@ -70,7 +80,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
     <div className="mx-auto max-w-[1280px]">
       <PageTitle
         eyebrow={`${fmtLong()} · ${campusName ?? 'All campuses'}`}
-        title="Care Command Center"
+        title="Care queue"
         right={
           <>
             <CampusSelect value={campus ?? ''} campuses={campuses ?? []} />
@@ -79,6 +89,122 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
         }
       />
 
+      <nav aria-label="Needs attention first" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {ATTENTION.map((a) => {
+          const n = queue.counts[a.key]
+          const on = filter === a.key
+          return (
+            <Link
+              key={a.key}
+              href={href(on ? 'all' : a.key)}
+              aria-current={on ? 'true' : undefined}
+              className={cx(
+                'flex min-h-16 items-center gap-3 rounded-xl border p-3 hover:border-navy-700',
+                a.key === 'safety' && 'col-span-2 md:col-span-1',
+                n && a.bad ? 'border-urgent/30 bg-urgent-bg' : 'border-line bg-white',
+                on && 'ring-2 ring-navy-800',
+              )}
+            >
+              <span className={cx('min-w-8 text-center text-2xl font-semibold tabular-nums', !n ? 'text-ink-muted' : a.bad ? 'text-urgent' : 'text-ink')}>{n}</span>
+              <span>
+                <span className="block text-sm leading-tight font-semibold">{a.label}</span>
+                <span className="block text-xs text-ink-muted">{n ? a.hint : 'None right now'}</span>
+              </span>
+            </Link>
+          )
+        })}
+      </nav>
+
+        <Card className="min-w-0">
+          <CardHeader
+            title={ATTENTION.find((a) => a.key === filter)?.label ?? (isDone ? 'Done' : isSnoozed ? 'Snoozed' : 'Who needs care')}
+            subtitle={isDone ? `Completed in the last ${DONE_DAYS} days, newest first. Reopen puts one back in the queue.` : isSnoozed ? 'Snoozed, soonest back first' : 'Most urgent first, then whoever has waited longest'}
+          />
+          {justDone && (
+            <div role="status" className="mx-5 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-navy-900 px-4 py-3 text-sm text-white">
+              <span>Marked done: <span className="font-semibold">{justDone.name}</span> · {justDone.actionTitle}</span>
+              <ReopenButton caseId={justDone.caseId} label="Undo" onDark />
+            </div>
+          )}
+          {justKept && (
+            <p role="status" className="mx-5 mb-4 rounded-lg bg-navy-900 px-4 py-3 text-sm text-white">
+              Done for now: <span className="font-semibold">{justKept.name}</span>. Comes back {fmtShort(justKept.snoozedUntil)} for the next follow-up.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2 px-5 pb-3">
+            {FILTERS.map((f) => (
+              <Link
+                key={f.key}
+                href={href(f.key)}
+                className={cx(
+                  'inline-flex min-h-11 items-center rounded-full border px-4 text-sm lg:min-h-8 lg:px-3',
+                  filter === f.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-canvas',
+                )}
+              >
+                {f.label} · {queue.counts[f.key]}
+              </Link>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-5 py-3">
+            <QuerySelect name="team" label="Assigned to" value={team} options={[{ value: '', label: 'Anyone' }, ...(teams ?? []).map((t) => ({ value: t.id, label: t.name }))]} />
+            <QuerySelect name="size" label="Show" value={String(size)} options={PAGE_SIZES.map((n) => ({ value: n === DEFAULT_PAGE_SIZE ? '' : String(n), label: `${n} per page` }))} />
+            <span className="text-sm text-ink-muted sm:ml-auto">
+              {filtered.length === 0 ? 'Nothing to show' : `${(page - 1) * size + 1}–${Math.min(page * size, filtered.length)} of ${filtered.length}`}
+            </span>
+          </div>
+          <ul className="divide-y divide-line border-t border-line">
+            {rows.map((r) => (
+              <li key={r.caseId} className={cx('grid gap-x-6 gap-y-4 px-5 py-5 lg:grid-cols-[minmax(0,1fr)_11rem_16.5rem]', r.safety && !isDone && 'border-l-4 border-l-urgent bg-urgent-bg/40')}>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link href={`/admin/members/${r.personId}`} className="text-[17px] font-semibold hover:underline">{r.name}</Link>
+                    {r.campusName && <span className="text-sm text-ink-muted">{r.campusName}</span>}
+                    {r.safety ? <Pill tone="bad">Safety concern</Pill> : <UrgencyPill urgency={r.urgency} />}
+                    {r.needsPastor && <Pill tone="bad">Needs a pastor</Pill>}
+                    {r.sensitive && <SensitivePill />}
+                  </div>
+                  <p className="mt-1.5 text-[15px]"><b>{r.actionTitle}</b>{r.actionDetail ? <span> · {r.actionDetail}</span> : null}</p>
+                  <p className="mt-1 text-sm text-ink-muted">{r.why}</p>
+                </div>
+                <div>
+                  {isDone
+                    ? <p className="text-sm text-ink-muted">{teams?.find((t) => t.id === r.ownerTeamId)?.name ?? 'Unassigned'}</p>
+                    : <OwnerSelect key={r.ownerTeamId ?? 'none'} caseId={r.caseId} value={r.ownerTeamId} teams={teams ?? []} />}
+                  {!isDone && !isSnoozed && r.dueOn && (
+                    <p className={cx('mt-1 text-sm', r.overdue ? 'font-semibold text-urgent' : 'text-ink-muted')}>{r.overdue ? dueLabel(r.dueOn, today) : `Due ${dueLabel(r.dueOn, today)}`}</p>
+                  )}
+                </div>
+                {isDone ? (
+                  <div className="flex flex-col items-start gap-2">
+                    {r.closedAt && <span className="text-sm text-ink-muted">Completed {fmtShort(r.closedAt)}</span>}
+                    <ReopenButton caseId={r.caseId} />
+                  </div>
+                ) : isSnoozed ? (
+                  <div className="flex flex-col items-start gap-2">
+                    {r.snoozedUntil && <span className="text-sm text-ink-muted">Back {fmtShort(r.snoozedUntil)}</span>}
+                    <UnsnoozeButton caseId={r.caseId} />
+                  </div>
+                ) : (
+                  <DoItButtons caseId={r.caseId} personId={r.personId} name={r.name} phone={r.phone} email={r.email} channel={r.channels[0] ?? 'call'} laterTasks={r.laterTasks} />
+                )}
+              </li>
+            ))}
+          </ul>
+          {rows.length === 0 && (
+            <Empty>{isDone ? `Nothing completed in the last ${DONE_DAYS} days.` : isSnoozed ? 'Nothing snoozed.' : 'No open care needs here. Thank you for caring well.'}</Empty>
+          )}
+          {pages > 1 && (
+            <nav className="flex items-center justify-between border-t border-line px-5 py-3 text-sm" aria-label="Pages">
+              <span className="text-ink-muted">Page {page} of {pages}</span>
+              <span className="flex gap-2">
+                {page > 1 && <Link className={buttonClass('secondary', 'sm')} href={query({ page: String(page - 1) })} scroll={false}>Previous</Link>}
+                {page < pages && <Link className={buttonClass('secondary', 'sm')} href={query({ page: String(page + 1) })} scroll={false}>Next</Link>}
+              </span>
+            </nav>
+          )}
+        </Card>
+
+      <h2 className="mt-10 mb-4 font-serif text-2xl font-semibold">This week at a glance</h2>
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         <Stat label="Members needing care" value={kpis.membersNeedingCare} sub={`${kpis.newThisWeek} new in the last 7 days`} />
@@ -137,113 +263,7 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
         </div>
       </Card>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_17.5rem]">
-        {/* Next best actions */}
-        <Card className="min-w-0">
-          <CardHeader
-            title="Next best actions"
-            subtitle={isDone ? `Completed in the last ${DONE_DAYS} days, newest first. Reopen puts one back in the queue.` : isSnoozed ? 'Snoozed, soonest back first' : 'Ranked by urgency, then time since last touch'}
-          />
-          {justDone && (
-            <div role="status" className="mx-5 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-navy-900 px-4 py-3 text-sm text-white">
-              <span>Marked done: <span className="font-semibold">{justDone.name}</span> · {justDone.actionTitle}</span>
-              <ReopenButton caseId={justDone.caseId} label="Undo" onDark />
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2 px-5 pb-3">
-            {FILTERS.map((f) => (
-              <Link
-                key={f.key}
-                href={href(f.key)}
-                className={cx(
-                  'rounded-full border px-3 py-1 text-sm',
-                  filter === f.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-canvas',
-                )}
-              >
-                {f.label} · {queue.counts[f.key]}
-              </Link>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line px-5 py-3">
-            <QuerySelect name="team" label="Assigned to" value={team} options={[{ value: '', label: 'Anyone' }, ...(teams ?? []).map((t) => ({ value: t.id, label: t.name }))]} />
-            <QuerySelect name="size" label="Show" value={String(size)} options={PAGE_SIZES.map((n) => ({ value: n === DEFAULT_PAGE_SIZE ? '' : String(n), label: `${n} per page` }))} />
-            <span className="text-sm text-ink-muted sm:ml-auto">
-              {filtered.length === 0 ? 'Nothing to show' : `${(page - 1) * size + 1}–${Math.min(page * size, filtered.length)} of ${filtered.length}`}
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-canvas text-left text-[11px] tracking-wide text-ink-muted uppercase">
-                <tr>
-                  <th className="px-5 py-2.5 font-semibold">Member</th>
-                  <th className="px-3 py-2.5 font-semibold">Why flagged</th>
-                  <th className="px-3 py-2.5 font-semibold">Recommended action</th>
-                  <th className="px-3 py-2.5 font-semibold">Owner</th>
-                  <th className="px-3 py-2.5 pr-5 font-semibold">{isDone ? 'Completed' : isSnoozed ? 'Snoozed until' : 'Do it'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {rows.map((r) => (
-                  <tr key={r.caseId} className="align-top">
-                    <td className="px-5 py-4">
-                      <Link href={`/admin/members/${r.personId}`} className="font-semibold hover:underline">{r.name}</Link>
-                      <span className="block text-xs text-ink-muted">{r.campusName}</span>
-                      <span className="mt-1 flex flex-col items-start gap-1">
-                        <UrgencyPill urgency={r.urgency} />
-                        {r.sensitive && <SensitivePill />}
-                      </span>
-                    </td>
-                    <td className="max-w-[13rem] px-3 py-4 text-ink-muted">{r.why}</td>
-                    <td className="max-w-[12rem] px-3 py-4">
-                      <span className="font-semibold">{r.actionTitle}</span>
-                      {r.actionDetail && <span className="block text-ink-muted">{r.actionDetail}</span>}
-                    </td>
-                    <td className="px-3 py-4">
-                      {isDone
-                        ? <span className="text-ink-muted">{teams?.find((t) => t.id === r.ownerTeamId)?.name ?? 'Unassigned'}</span>
-                        : <OwnerSelect key={r.ownerTeamId ?? 'none'} caseId={r.caseId} value={r.ownerTeamId} teams={teams ?? []} />}
-                      {!isDone && r.dueOn && (
-                        <span className={cx('mt-1 block text-xs', r.dueOn < todayISO() ? 'text-urgent' : 'text-ink-muted')}>
-                          Due {dueLabel(r.dueOn)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-4 pr-5">
-                      {isDone ? (
-                        <span className="flex flex-col items-start gap-2">
-                          {r.closedAt && <span className="text-xs text-ink-muted">{fmtShort(r.closedAt.slice(0, 10))}</span>}
-                          <ReopenButton caseId={r.caseId} />
-                        </span>
-                      ) : isSnoozed ? (
-                        <span className="flex flex-col items-start gap-2">
-                          {r.snoozedUntil && <span className="text-xs text-ink-muted">{fmtShort(r.snoozedUntil)}</span>}
-                          <UnsnoozeButton caseId={r.caseId} />
-                        </span>
-                      ) : (
-                        <DoItButtons caseId={r.caseId} personId={r.personId} phone={r.phone} email={r.email} channel={r.channels[0] ?? 'call'} />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {rows.length === 0 && (
-              <Empty>{isDone ? `Nothing completed in the last ${DONE_DAYS} days.` : isSnoozed ? 'Nothing snoozed.' : 'No open care needs here. Thank you for caring well.'}</Empty>
-            )}
-          </div>
-          {pages > 1 && (
-            <nav className="flex items-center justify-between border-t border-line px-5 py-3 text-sm" aria-label="Pages">
-              <span className="text-ink-muted">Page {page} of {pages}</span>
-              <span className="flex gap-2">
-                {page > 1 && <Link className={buttonClass('secondary', 'sm')} href={query({ page: String(page - 1) })} scroll={false}>Previous</Link>}
-                {page < pages && <Link className={buttonClass('secondary', 'sm')} href={query({ page: String(page + 1) })} scroll={false}>Next</Link>}
-              </span>
-            </nav>
-          )}
-        </Card>
-
-        {/* Right column */}
-        <div className="space-y-6">
+      <div className="mt-6 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
           <Card className="p-5">
             <h2 className="font-serif text-lg font-semibold">Care pulse by campus</h2>
             <p className="mb-4 text-xs text-ink-muted">Average weekly check-in score, 0–100</p>
@@ -334,7 +354,6 @@ export default async function CareQueuePage({ searchParams }: { searchParams: Pr
               </div>
             ))}
           </div>
-        </div>
       </div>
     </div>
   )

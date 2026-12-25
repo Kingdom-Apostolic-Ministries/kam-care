@@ -9,7 +9,7 @@ export default async function Help({ searchParams }: { searchParams: Promise<{ e
   await requireMember()
   return (
     <div className="px-5 pt-8 lg:mx-auto lg:max-w-2xl">
-      <BackHeader title="What would help right now?" sub="Pick all that apply. Only our benevolence team sees this, and there's no judgment here." />
+      <BackHeader title="What would help right now?" sub="Pick all that apply. Our benevolence team, pastors and care staff see this, and there's no judgment here." />
       <ErrorNote searchParams={searchParams} messages={{ empty: 'Pick at least one kind of help.' }} />
       <HelpForm />
     </div>

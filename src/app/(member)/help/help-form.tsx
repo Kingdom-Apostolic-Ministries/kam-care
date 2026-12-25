@@ -1,8 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { useFormStatus } from 'react-dom'
 import { submitPractical } from '../actions'
-import { StickySubmit, optionCardClass, submitClass, textareaClass } from '../parts'
+import { StickySubmit, optionCardClass, textareaClass } from '../parts'
+import { SubmitButton } from '../submit-button'
 
 const ITEMS = [
   { value: 'groceries', title: 'Groceries', sub: 'KAM Food Pantries' },
@@ -12,15 +12,6 @@ const ITEMS = [
   { value: 'counseling', title: 'Counseling', sub: 'Confidential sessions' },
   { value: 'other', title: 'Other resources', sub: 'Community partners, 211' },
 ]
-
-function Submit({ count }: { count: number }) {
-  const { pending } = useFormStatus()
-  return (
-    <button disabled={!count || pending} className={submitClass}>
-      {pending ? 'Sending…' : `Send to benevolence team${count ? ` · ${count} item${count > 1 ? 's' : ''}` : ''}`}
-    </button>
-  )
-}
 
 export function HelpForm() {
   const [picked, setPicked] = useState<string[]>([])
@@ -51,13 +42,13 @@ export function HelpForm() {
       <label className="mt-6 block">
         <span className="mb-3 block text-[17px] font-semibold">Best way to reach you</span>
         <select name="contact_pref" defaultValue="text" className={textareaClass + ' py-3'}>
-          <option value="text">Text</option>
-          <option value="call">Phone call</option>
-          <option value="email">Email</option>
+          <option value="text">Text me</option>
+          <option value="call">Call me</option>
+          <option value="email">Email me</option>
         </select>
       </label>
       <StickySubmit>
-        <Submit count={picked.length} />
+        <SubmitButton disabled={!picked.length}>{picked.length ? `Ask for help · ${picked.length} picked` : 'Pick at least one'}</SubmitButton>
       </StickySubmit>
     </form>
   )

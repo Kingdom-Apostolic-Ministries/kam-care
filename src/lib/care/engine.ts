@@ -1,11 +1,12 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
-import type { Channel, MomentType, PlaybookStep, Urgency } from '@/lib/types'
+import { SAFETY_REASON, type Channel, type MomentType, type PlaybookStep, type Urgency } from '@/lib/types'
 import { addDays, daysBetween, dueLabel, nextAnniversary, todayISO } from '@/lib/dates'
 import { env } from '@/lib/env'
 import { fillTemplate, sendSms } from '@/lib/messaging'
 import { addGriefFollowUps, runProactive } from './proactive'
+import { hasSafetyConcern } from './safety'
 
 /**
  * The care engine turns signals into care cases and follow-up tasks.
@@ -19,8 +20,7 @@ type Db = SupabaseClient<Database>
 
 const URGENCY_RANK: Record<Urgency, number> = { urgent: 3, high: 2, normal: 1 }
 
-// Words in a check-in note that change how we respond.
-const SAFETY_WORDS = /\b(suicid\w*|kill myself|end it all|hurt myself|self[- ]harm|abus\w*|unsafe at home|hits me|violent)\b/i
+// Words in a member's note that change how we respond (safety words are in ./safety).
 const SENSITIVE_RULES: { re: RegExp; reason: string; moment?: MomentType }[] = [
   { re: /\b(lost my job|laid off|fired|unemploy\w*|job loss|rent|evict\w*|bills|money|financ\w*)\b/i, reason: 'Employment and finances', moment: 'job_loss' },
   { re: /\b(hospital\w*|surgery|cancer|diagnos\w*|sick|illness|chemo|stroke)\b/i, reason: 'Health', moment: 'sickness' },
@@ -32,7 +32,7 @@ const SENSITIVE_RULES: { re: RegExp; reason: string; moment?: MomentType }[] = [
 
 export function classifyNote(note: string | null | undefined) {
   if (!note) return { safety: false as const }
-  if (SAFETY_WORDS.test(note)) return { safety: true as const, reason: 'Safety concern' }
+  if (hasSafetyConcern(note)) return { safety: true as const, reason: 'Safety concern' }
   const rule = SENSITIVE_RULES.find((r) => r.re.test(note))
   return { safety: false as const, reason: rule?.reason, moment: rule?.moment }
 }
@@ -231,6 +231,65 @@ export async function addTasks(db: Db, caseId: string | null, personId: string, 
   return data ?? []
 }
 
+/**
+ * Someone may be in danger. Opens an urgent, pastors-only case with a call due today for the
+ * pastoral office, at the top escalation step. `where` reads as "in weekly check-in".
+ */
+export async function openSafetyCase(db: Db, opts: { personId: string; where: string; note: string | null; dedupeKey: string; flaggedBy?: string | null }) {
+  const today = todayISO()
+  const office = await teamBySlug(db, 'pastoral-office')
+  const res = await openCase(db, {
+    personId: opts.personId,
+    whyFlagged: `Safety concern ${opts.where}.${opts.note ? ` "${opts.note.slice(0, 300)}"` : ''}`,
+    urgency: 'urgent',
+    sensitive: true,
+    sensitiveReason: SAFETY_REASON,
+    sensitiveVisibility: 'pastors',
+    channels: ['call'],
+    actionTitle: 'Call now',
+    actionDetail: 'Pastor calls today. If there is immediate danger, call 911 or the 988 Suicide & Crisis Lifeline.',
+    confidence: 'high',
+    ownerTeamId: office,
+    dueOn: today,
+    dedupeKey: opts.dedupeKey,
+    flaggedBy: opts.flaggedBy,
+    tasks: [{ title: 'Pastor call · safety concern', task_type: 'call', team_id: office, due_on: today, escalation_level: 4 }],
+  })
+  if (res.created) {
+    await db.from('signals').insert({ person_id: opts.personId, kind: 'safety', summary: 'Safety concern raised', source: 'Care engine', severity: 'urgent', pastors_only: true })
+  }
+  return res
+}
+
+/**
+ * A leader tapped "Needs a pastor". Gives the pastoral office its own task, due today, and texts
+ * them, so the handoff reaches a person rather than only changing the leader's task.
+ */
+export async function handToPastor(db: Db, taskId: string, by: { name: string; userId: string }) {
+  const { data: t } = await db.from('tasks').select('id, title, case_id, person_id, sensitive').eq('id', taskId).single()
+  if (!t) throw new Error('Task not found')
+  const office = await teamBySlug(db, 'pastoral-office')
+  const today = todayISO()
+  const task: TaskInput = {
+    title: 'Pastor follow-up', subtitle: `Asked for by ${by.name}`, instructions: `${by.name} was working on "${t.title}" and asked for a pastor to step in. Talk with them first.`,
+    task_type: 'call', team_id: office, due_on: today, escalation_level: 2,
+  }
+  if (t.case_id) {
+    await addTasks(db, t.case_id, t.person_id, [task], t.sensitive, by.userId)
+    // A snoozed case would hide the handoff from the care queue.
+    await db.from('care_cases').update({ snoozed_until: null }).eq('id', t.case_id)
+    return
+  }
+  const res = await openCase(db, {
+    personId: t.person_id, whyFlagged: `${by.name} asked for a pastor while working on "${t.title}".`, urgency: 'urgent',
+    sensitive: true, sensitiveReason: 'Pastoral conversation', sensitiveVisibility: 'pastors_and_staff',
+    channels: ['call'], actionTitle: 'Call', actionDetail: `Talk with ${by.name} first, then call.`, ownerTeamId: office, dueOn: today,
+    dedupeKey: `handoff:${t.id}`, flaggedBy: by.userId, tasks: [task],
+  })
+  // Link the leader's task, so the handoff shows on the case.
+  await db.from('tasks').update({ case_id: res.id }).eq('id', t.id)
+}
+
 // ─── Playbooks ──────────────────────────────────────────────────────────────
 
 export async function runPlaybook(
@@ -308,31 +367,15 @@ export async function onCheckin(db: Db, checkinId: string) {
     summary: `Weekly check-in: ${labels[c.score]}.${quoted}`,
     source: c.source === 'text' ? 'Text reply check-in' : 'Member portal check-in',
     severity: c.score <= 1 ? 'urgent' : c.score <= 2 ? 'high' : 'normal',
+    // The summary quotes the note, and a safety concern is for pastors only.
+    pastors_only: cls.safety,
   })
 
   const today = todayISO()
   const { data: person } = await db.from('people').select('campus_id').eq('id', c.person_id).single()
 
   if (cls.safety) {
-    // A safety concern goes straight to step 4 (senior pastor).
-    const office = await teamBySlug(db, 'pastoral-office')
-    await openCase(db, {
-      personId: c.person_id,
-      whyFlagged: `Safety concern in weekly check-in.${quoted}`,
-      urgency: 'urgent',
-      sensitive: true,
-      sensitiveReason: 'Safety concern',
-      sensitiveVisibility: 'pastors',
-      channels: ['call'],
-      actionTitle: 'Call now',
-      actionDetail: 'Pastor calls today. If there is immediate danger, call 911 or the 988 Suicide & Crisis Lifeline.',
-      confidence: 'high',
-      ownerTeamId: office,
-      dueOn: today,
-      dedupeKey: `safety:${c.id}`,
-      tasks: [{ title: 'Pastor call · safety concern', task_type: 'call', team_id: office, due_on: today, escalation_level: 4 }],
-    })
-    await db.from('signals').insert({ person_id: c.person_id, kind: 'safety', summary: 'Safety concern raised', source: 'Care engine', severity: 'urgent', pastors_only: true })
+    await openSafetyCase(db, { personId: c.person_id, where: 'in weekly check-in', note: c.note, dedupeKey: `safety:${c.id}` })
     return
   }
 
@@ -375,6 +418,12 @@ export async function onCheckin(db: Db, checkinId: string) {
   })
 }
 
+const SAFETY_WHERE: Record<string, string> = {
+  prayer: 'prayer request', pastor_call: 'request to talk to a pastor', practical: 'practical help request', counseling: 'counseling request',
+}
+/** What other teams see in place of a note that raised a safety concern. */
+const PASTOR_FIRST = 'Check with the pastoral office before reaching out.'
+
 export async function onCareRequest(db: Db, requestId: string) {
   const { data: r } = await db.from('care_requests').select('*').eq('id', requestId).single()
   if (!r || r.case_id) return
@@ -383,14 +432,23 @@ export async function onCareRequest(db: Db, requestId: string) {
   const cls = classifyNote(r.body)
   let result: { id: string } | null = null
 
-  if (r.kind === 'prayer') {
+  // Whatever they came to ask for, a safety concern goes to a pastor today.
+  const safety = cls.safety
+    ? await openSafetyCase(db, { personId: r.person_id, where: `in a ${SAFETY_WHERE[r.kind]}`, note: r.body, dedupeKey: `safety-request:${r.id}` })
+    : null
+
+  if (safety && (r.kind === 'prayer' || r.kind === 'pastor_call')) {
+    // The pastor's call answers these requests too. A second, less private case would only repeat them.
+    if (r.kind === 'prayer') await db.from('signals').insert({ person_id: r.person_id, kind: 'prayer_request', summary: 'Prayer request', source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'urgent', pastors_only: true })
+    result = safety
+  } else if (r.kind === 'prayer') {
     await db.from('signals').insert({ person_id: r.person_id, kind: 'prayer_request', summary: `Prayer request: ${r.topic ?? 'general'}`, source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'normal', pastors_only: r.visibility === 'pastors' })
-    const serious = cls.safety || !!cls.moment || r.wants_call || r.topic === 'Grief' || r.topic === 'Health'
+    const serious = !!cls.moment || r.wants_call || r.topic === 'Grief' || r.topic === 'Health'
     const team = await resolveTeam(db, r.person_id, person?.campus_id ?? null, r.topic === 'Health' ? 'care-team-east' : null, [r.topic ?? ''])
     result = await openCase(db, {
       personId: r.person_id,
       whyFlagged: `Prayer request via ${r.source === 'onechurch_form' ? 'website' : 'portal'}: ${(r.body ?? r.topic ?? '').slice(0, 140)}`,
-      urgency: cls.safety ? 'urgent' : serious ? 'high' : 'normal',
+      urgency: serious ? 'high' : 'normal',
       sensitive: r.visibility === 'pastors' || !!cls.reason,
       sensitiveReason: cls.reason ?? r.topic ?? 'Prayer request',
       sensitiveVisibility: r.visibility === 'pastors' ? 'pastors' : 'pastors_and_staff',
@@ -406,7 +464,7 @@ export async function onCareRequest(db: Db, requestId: string) {
   } else if (r.kind === 'pastor_call') {
     const office = await teamBySlug(db, 'pastoral-office')
     result = await openCase(db, {
-      personId: r.person_id, whyFlagged: 'Asked to talk to a pastor (call back within 24h).', urgency: 'urgent',
+      personId: r.person_id, whyFlagged: `Asked to talk to a pastor (call back within 24h).${r.body ? ` "${r.body.slice(0, 300)}"` : ''}`, urgency: 'urgent',
       sensitive: true, sensitiveReason: 'Pastoral conversation', sensitiveVisibility: 'pastors',
       channels: ['call'], actionTitle: 'Call', actionDetail: 'Pastor calls back within 24 hours.', ownerTeamId: office, dueOn: today,
       dedupeKey: `request:${r.id}`, tasks: [{ title: 'Pastor call back', task_type: 'call', team_id: office, due_on: today }],
@@ -420,12 +478,12 @@ export async function onCareRequest(db: Db, requestId: string) {
       channels: [r.contact_pref ?? 'text'], actionTitle: 'Benevolence intake',
       actionDetail: 'Check eligibility for Food Pantries, Free Holiday Assistance or Total Restoration. No judgment.',
       ownerTeamId: benevolence, dueOn: addDays(today, 1), dedupeKey: `request:${r.id}`,
-      tasks: [{ title: 'Benevolence intake', subtitle: r.items.join(', '), instructions: r.body, task_type: 'intake', team_id: benevolence, due_on: addDays(today, 1) }],
+      tasks: [{ title: 'Benevolence intake', subtitle: r.items.join(', '), instructions: safety ? PASTOR_FIRST : r.body, task_type: 'intake', team_id: benevolence, due_on: addDays(today, 1) }],
     })
   } else if (r.kind === 'counseling') {
     const counseling = await teamBySlug(db, 'counseling-services')
     result = await openCase(db, {
-      personId: r.person_id, whyFlagged: 'Asked for confidential counseling.', urgency: 'high',
+      personId: r.person_id, whyFlagged: `Asked for confidential counseling.${r.body && !safety ? ` "${r.body.slice(0, 300)}"` : ''}`, urgency: 'high',
       sensitive: true, sensitiveReason: 'Counseling', sensitiveVisibility: 'pastors',
       channels: ['call'], actionTitle: 'Counseling intake', actionDetail: 'Counseling Services reaches out to schedule.',
       ownerTeamId: counseling, dueOn: addDays(today, 1), dedupeKey: `request:${r.id}`,
@@ -446,15 +504,21 @@ export async function onLifeMoment(db: Db, momentId: string) {
     job_loss: 'job loss', work_anniversary: 'work anniversary', shut_in: 'shut-in visit', other: 'life moment',
   }
   const source = m.source === 'portal' ? 'Member portal' : m.source === 'leader' ? 'Noticed by a care leader' : 'OneChurch profile'
-  await db.from('signals').insert({ person_id: m.person_id, kind: 'life_moment', summary: `Life moment: ${labels[m.type] ?? m.type}${m.who ? ` (${m.who})` : ''}`, source, severity: 'normal' })
+  await db.from('signals').insert({ person_id: m.person_id, kind: 'life_moment', summary: `Life moment: ${labels[m.type] ?? m.type}${m.who && !hasSafetyConcern(m.who) ? ` (${m.who})` : ''}`, source, severity: 'normal' })
   // Recurring dates (anniversaries, birthdays) may be stored with their original year.
   const recurring = ['anniversary', 'work_anniversary', 'birthday'].includes(m.type)
   const momentDate = recurring && m.moment_date < addDays(todayISO(), -7) ? nextAnniversary(m.moment_date).date : m.moment_date
+  // A safety concern goes to a pastor on its own case; the note stays off the ordinary one.
+  const safety = hasSafetyConcern(`${m.who ?? ''} ${m.note ?? ''}`)
+  if (safety) {
+    await openSafetyCase(db, { personId: m.person_id, where: m.source === 'leader' ? 'noticed by a care leader' : 'in a life moment they shared', note: m.note ?? m.who, dedupeKey: `safety-moment:${m.id}` })
+  }
+  const why = `${m.source === 'leader' ? 'Noticed by a care leader' : m.source === 'portal' ? 'Life event shared in portal' : 'Life event'}: ${labels[m.type] ?? m.type}${safety ? ` · ${PASTOR_FIRST}` : `${m.note ? ` · ${m.note.slice(0, 100)}` : ''}${m.who && m.who !== 'Our family' ? ` (${m.who})` : ''}.`}`
   const res = await runPlaybook(db, {
     personId: m.person_id,
     moment: m.type,
     momentDate,
-    why: `${m.source === 'leader' ? 'Noticed by a care leader' : m.source === 'portal' ? 'Life event shared in portal' : 'Life event'}: ${labels[m.type] ?? m.type}${m.note ? ` · ${m.note.slice(0, 100)}` : ''}${m.who && m.who !== 'Our family' ? ` (${m.who})` : ''}.`,
+    why,
     dedupeKey: `moment:${m.id}`,
     householdLabel: p?.household_id && ['birth', 'bereavement', 'moved'].includes(m.type) ? `The ${p.last_name} family` : null,
   })

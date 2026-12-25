@@ -6,22 +6,42 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { writeTouchToOneChurch } from '@/lib/onechurch/sync'
 import type { Channel, MomentType, TaskOutcome } from '@/lib/types'
-import { onLifeMoment } from '@/lib/care/engine'
+import { handToPastor, onLifeMoment } from '@/lib/care/engine'
 import { todayISO } from '@/lib/dates'
 
 const OUTCOMES: TaskOutcome[] = ['reached', 'left_message', 'needs_pastor']
 const CHANNEL_FOR: Record<string, Channel> = { text: 'text', visit: 'visit', card: 'card', email: 'email' }
 
-export async function logOutcome(formData: FormData) {
+export type OutcomeState = { error?: string; ok?: string } | null
+
+export async function logOutcome(_prev: OutcomeState, formData: FormData): Promise<OutcomeState> {
   const v = await requireLeader()
   const taskId = String(formData.get('task_id') ?? '')
   const outcome = String(formData.get('outcome') ?? '') as TaskOutcome
   const taskType = String(formData.get('task_type') ?? 'call')
-  if (!taskId || !OUTCOMES.includes(outcome)) return
+  if (!taskId || !OUTCOMES.includes(outcome)) return { error: 'Pick what happened.' }
   const supabase = await createClient()
+  const { data: before } = await supabase.from('tasks').select('outcome, status').eq('id', taskId).maybeSingle()
+  if (!before || !['scheduled', 'due'].includes(before.status)) {
+    refresh()
+    return { error: 'This task was already finished or moved to someone else.' }
+  }
   // The database function checks the leader holds this task.
   const { error } = await supabase.rpc('log_task_outcome', { p_task: taskId, p_outcome: outcome, p_channel: CHANNEL_FOR[taskType] ?? 'call' })
-  if (error) throw new Error(error.message)
+  if (error) {
+    console.error('[log outcome]', error.message)
+    return { error: 'That didn’t save. Please try again.' }
+  }
+
+  let handoffFailed = false
+  if (outcome === 'needs_pastor' && before.outcome !== 'needs_pastor') {
+    try {
+      await handToPastor(createAdminClient(), taskId, { name: v.displayName ?? 'A care leader', userId: v.userId })
+    } catch (e) {
+      console.error('[hand to pastor]', e)
+      handoffFailed = true
+    }
+  }
 
   const { data: touch } = await supabase
     .from('touches')
@@ -34,6 +54,8 @@ export async function logOutcome(formData: FormData) {
   // Non-sensitive touches are copied to OneChurch Notes (if write-back is on).
   if (touch) after(() => writeTouchToOneChurch(createAdminClient(), touch.id).catch((e) => console.error('[write-back]', e)))
   refresh()
+  if (handoffFailed) return { error: 'We couldn’t pass this to a pastor. Please call the church office now.' }
+  return { ok: outcome === 'left_message' ? 'Saved. Try again in a day or two.' : 'Saved.' }
 }
 
 // ─── "Noticed something?" ───────────────────────────────────────────────────

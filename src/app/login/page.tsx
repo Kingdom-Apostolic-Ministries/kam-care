@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
+import { CrisisLine } from '@/components/crisis-help'
 import { Logo } from '@/components/ui'
 import { enabledProviders } from '@/lib/auth-providers'
 import { OAuthButton } from './oauth-button'
@@ -40,6 +41,7 @@ export default async function MemberLogin({ searchParams }: { searchParams: Prom
         )}
         <MemberEmailForms />
       </main>
+      <CrisisLine className="px-6 pt-8" />
       <footer className="px-6 py-8 text-[15px] text-ink-muted">
         Every account is matched to your church record in OneChurch before you can use KAM Care.
         <a href="/admin/login" className="mt-4 block font-semibold text-navy-800 underline-offset-2 hover:underline">

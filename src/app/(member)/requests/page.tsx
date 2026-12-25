@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import clsx from 'clsx'
+import { CrisisCard } from '@/components/crisis-help'
 import { requireMember } from '@/lib/auth'
 import { getMemberRequests, getRatingPrompt } from '@/lib/data/portal'
 import { rateTouch } from '../actions'
@@ -21,9 +22,9 @@ const SENT: Record<string, string> = {
   moment: 'Thanks for sharing. Your care team has it.',
 }
 
-export default async function Requests({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
+export default async function Requests({ searchParams }: { searchParams: Promise<{ sent?: string; support?: string }> }) {
   const v = await requireMember()
-  const { sent } = await searchParams
+  const { sent, support } = await searchParams
   const [cards, rating] = await Promise.all([getMemberRequests(v.personId), getRatingPrompt(v.personId)])
 
   return (
@@ -32,6 +33,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
       {sent && SENT[sent] && (
         <p className="mb-5 rounded-xl bg-ok-bg px-5 py-4 text-[17px] text-ok" role="status">{SENT[sent]}</p>
       )}
+      {support && <CrisisCard className="mb-5" title="You don't have to wait for our call">A pastor will see what you wrote. If you or someone else isn&apos;t safe, please reach someone now.</CrisisCard>}
       {!cards.length && (
         <p className="rounded-2xl border border-[#e5e2dc] bg-white p-6 text-[17px] text-ink-muted">
           Nothing here yet. When you send a prayer request, ask for help or share a life moment, you can follow it here.

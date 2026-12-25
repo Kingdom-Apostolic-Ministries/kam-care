@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { addDays, todayISO } from '@/lib/dates'
+import { SAFETY_REASON, type Urgency } from '@/lib/types'
 
 type Sb = Awaited<ReturnType<typeof createClient>>
 
@@ -37,7 +38,9 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
     sb.from('care_team_members').select('team_id').eq('person_id', personId),
   ])
 
-  const openCase = cases?.[0] ?? null
+  // A safety concern or urgent need comes first, even if something routine was opened after it.
+  const rank = (c: { urgency: Urgency; sensitive_reason: string | null }) => (c.sensitive_reason === SAFETY_REASON ? 4 : { urgent: 3, high: 2, normal: 1 }[c.urgency])
+  const [openCase = null, ...otherCases] = [...(cases ?? [])].sort((a, b) => rank(b) - rank(a))
   const { data: tasks } = await sb
     .from('tasks')
     .select('id, case_id, title, subtitle, instructions, due_on, status, outcome, sensitive, assignee_team_id, escalation_level, team:care_teams!tasks_assignee_team_id_fkey(name)')
@@ -71,6 +74,7 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
     primaryTeam: (care?.team as { id: string; name: string } | null) ?? null,
     consent,
     openCase,
+    otherCases,
     hiddenCase,
     tasks: tasks ?? [],
     signals: signals ?? [],
