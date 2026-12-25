@@ -6,7 +6,8 @@ import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadAccountability, loadNeedDetails, loadTaskDetails, NEED_VIEWS, TASK_VIEWS, type NeedView, type TaskView, type View } from '@/lib/data/accountability'
-import { FIRST_TOUCH_GOAL_H, parseRange, RANGE_LABEL } from '@/lib/data/insights'
+import { FIRST_TOUCH_GOAL_H, loadMembers, parseCampus, parseRange, RANGE_LABEL } from '@/lib/data/insights'
+import { CAMPUS_LABELS } from '@/lib/types'
 import { daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
 import { Card, cx, Empty, PageTitle, Pill, UrgencyPill } from '@/components/ui'
 
@@ -33,19 +34,23 @@ const nameOf = (x: unknown) => x as { display_name?: string; name?: string } | n
 const day = (ts: string) => fmtShort(ts)
 const has = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v)
 
-export default async function AccountabilityList({ params, searchParams }: { params: Promise<{ view: string }>; searchParams: Promise<{ range?: string; team?: string }> }) {
+export default async function AccountabilityList({ params, searchParams }: { params: Promise<{ view: string }>; searchParams: Promise<{ range?: string; team?: string; campus?: string }> }) {
   await requireStaff()
   const [{ view }, sp] = await Promise.all([params, searchParams])
   if (!has(TASK_VIEWS, view) && !has(NEED_VIEWS, view)) notFound()
   const range = parseRange(sp.range)
-  const [d, sb] = await Promise.all([loadAccountability(createAdminClient(), range), createClient()])
+  const campus = parseCampus(sp.campus)
+  const admin = createAdminClient()
+  const [d, sb, members] = await Promise.all([loadAccountability(admin, range), createClient(), campus ? loadMembers(admin) : null])
+  const inCampus = members && new Set(members.filter((m) => m.campus_id === campus).map((m) => m.id))
+  const here = (x: { person_id: string }) => !inCampus || inCampus.has(x.person_id)
   const isTask = has(TASK_VIEWS, view)
   const team = isTask && sp.team ? d.leaders.find((l) => l.id === sp.team) : undefined
   if (isTask && sp.team && !team) notFound()
 
   const ids = isTask
-    ? d.taskLists[view as TaskView].filter((t) => !team || t.assignee_team_id === team.id).map((t) => t.id)
-    : d.needLists[view as NeedView].map((c) => c.id)
+    ? d.taskLists[view as TaskView].filter((t) => here(t) && (!team || t.assignee_team_id === team.id)).map((t) => t.id)
+    : d.needLists[view as NeedView].filter(here).map((c) => c.id)
   const items = (isTask ? await taskItems(sb, ids) : await needItems(sb, ids, view as NeedView)).sort((a, b) => a.sort.localeCompare(b.sort))
   // Finished work reads best newest first; anything still waiting, oldest first.
   if (!VIEWS[view].now) items.reverse()
@@ -54,8 +59,16 @@ export default async function AccountabilityList({ params, searchParams }: { par
 
   return (
     <div className="mx-auto max-w-4xl">
-      <Link href={`/admin/insights/accountability?range=${range}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Accountability</Link>
+      {campus
+        ? <Link href={`/admin/insights?range=${range}&campus=${campus}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Insights for {CAMPUS_LABELS[campus]}</Link>
+        : <Link href={`/admin/insights/accountability?range=${range}`} className="mb-3 inline-block py-2 text-sm text-navy-800 hover:underline">← Accountability</Link>}
       <PageTitle title={v.title} subtitle={`${v.about} · ${v.now ? 'right now' : RANGE_LABEL[range]}`} />
+      {campus && (
+        <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
+          <span>Showing <strong className="font-semibold">{CAMPUS_LABELS[campus]}</strong></span>
+          <Link href={`/admin/insights/accountability/${view}?range=${range}`} className="text-navy-800 hover:underline">Show every campus</Link>
+        </p>
+      )}
       {team && (
         <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
           <span>Showing <Link href={`/admin/teams/${team.id}`} className="font-semibold text-navy-800 underline underline-offset-2">{team.name}</Link></span>

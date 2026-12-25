@@ -16,7 +16,9 @@ const RANGES: { value: Range; label: string }[] = [
 ]
 
 /** Title, tabs and time range shared by the Insights pages. The range carries over between tabs. */
-export function InsightsHeader({ tab, range, subtitle, right }: { tab: keyof typeof TABS; range: Range; subtitle: string; right?: React.ReactNode }) {
+export function InsightsHeader({ tab, range, subtitle, right, campus }: { tab: keyof typeof TABS; range: Range; subtitle: string; right?: React.ReactNode; campus?: string | null }) {
+  // Only these two tabs can be narrowed to a campus.
+  const keep = (key: string) => (campus && (key === 'overview' || key === 'week') ? `&campus=${campus}` : '')
   return (
     <>
       <Link href="/admin" className={linkButtonClass()}>← Care queue</Link>
@@ -25,12 +27,13 @@ export function InsightsHeader({ tab, range, subtitle, right }: { tab: keyof typ
           <h1 className="font-serif text-3xl font-semibold tracking-tight">Insights</h1>
           <p className="mt-1 text-base text-ink-muted">{subtitle}{tab !== 'week' && ` · ${RANGE_LABEL[range]}`}</p>
         </div>
+        <div className="flex flex-wrap items-end gap-3">
         {right}
         {tab !== 'week' && <nav className="flex gap-2" aria-label="Time range">
           {RANGES.map((r) => (
             <Link
               key={r.value}
-              href={`${TABS[tab].href}?range=${r.value}`}
+              href={`${TABS[tab].href}?range=${r.value}${keep(tab)}`}
               aria-current={r.value === range ? 'page' : undefined}
               className={cx(
                 'rounded-full border px-4 py-1.5 text-sm font-medium',
@@ -41,12 +44,13 @@ export function InsightsHeader({ tab, range, subtitle, right }: { tab: keyof typ
             </Link>
           ))}
         </nav>}
+        </div>
       </header>
       <nav className="mt-5 mb-6 flex gap-6 overflow-x-auto border-b border-line" aria-label="Insights sections">
         {Object.entries(TABS).map(([key, t]) => (
           <Link
             key={key}
-            href={`${t.href}?range=${range}`}
+            href={`${t.href}?range=${range}${keep(key)}`}
             aria-current={key === tab ? 'page' : undefined}
             className={cx('-mb-px border-b-2 pb-2.5 text-sm font-semibold whitespace-nowrap', key === tab ? 'border-navy-800 text-navy-800' : 'border-transparent text-ink-muted hover:text-ink')}
           >
