@@ -1,4 +1,5 @@
 import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
 import { CHURCH_TZ, addDays, daysBetween, dueLabel, fmtLong, todayISO } from '@/lib/dates'
@@ -132,12 +133,24 @@ async function deliver(db: Db, kind: Kind, r: Recipient, taskIds: string[], subj
 
 // ─── New assignment ─────────────────────────────────────────────────────────
 
+const quietJobs = new AsyncLocalStorage<true>()
+
+/**
+ * Runs a scheduled job (the 6 AM engine, the 2 AM reconcile) without new-task alerts, so nobody is
+ * emailed in the night or early morning. Its tasks appear in the morning email ("Due today" or
+ * "New since yesterday"). Tasks from people's actions, like forms, safety concerns and reassignments, still alert.
+ */
+export function withoutTaskAlerts<T>(job: () => Promise<T>): Promise<T> {
+  return quietJobs.run(true, job)
+}
+
 /**
  * Tells everyone behind the task's care team that it's theirs. Stamps notified_at only when a
  * message was actually delivered, so the next chance (the task coming due, or a reassignment)
  * tries again instead of the task looking notified when nobody heard.
  */
 export async function notifyTaskAssigned(db: Db, taskId: string) {
+  if (quietJobs.getStore()) return false
   const { data: task } = await db
     .from('tasks')
     .select('id, title, due_on, status, sensitive, assignee_team_id, notified_at, person:people!tasks_person_id_fkey(first_name)')

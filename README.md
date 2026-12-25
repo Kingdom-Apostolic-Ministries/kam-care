@@ -181,7 +181,7 @@ Sent by email (Resend) and, once Twilio is configured, by text. Code: `src/lib/c
 
 | Notification | When | To |
 |---|---|---|
-| New task | A task is created due within two days, comes due, or is reassigned | Everyone behind the assigned care team |
+| New task | Right away when a task is created due within two days or is reassigned. Tasks made by the 2 AM reconcile and 6 AM engine don't alert; they appear in the morning email | Everyone behind the assigned care team |
 | Morning email | Once a day at `notify_send_hour` (default 9 AM Eastern), when the person has anything overdue, due today or new since yesterday. Lists Overdue, Due today, New since yesterday and Coming up this week (first 5) | Everyone behind each care team with open tasks, if they've signed in with a leader role or have one waiting |
 | Sign-in reminder | Every `login_reminder_days` (7), on days with no morning email, while they hold open tasks and have never signed in (the morning email carries the same sign-in line) | Leaders whose care leader, staff or pastor role is waiting for their first sign-in |
 
