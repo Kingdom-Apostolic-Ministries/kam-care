@@ -28,9 +28,7 @@ export function LeaderTable({ rows }: { rows: LeaderRow[] }) {
           {rows.map((r) => (
             <tr key={r.id} className="border-t border-line align-top">
               <th scope="row" className="px-5 py-3.5 text-left font-normal">
-                {r.personId
-                  ? <Link href={`/admin/members/${r.personId}`} className="font-semibold hover:underline">{r.name}</Link>
-                  : <span className="font-semibold">{r.name}</span>}
+                <Link href={`/admin/teams/${r.id}`} className="font-semibold hover:underline">{r.name}</Link>
                 <span className="block text-xs text-ink-muted">{r.campusId ? CAMPUS_LABELS[r.campusId] : 'All campuses'} · {r.open} open</span>
               </th>
               <td className="px-5 py-3.5"><Pill tone={STATUS[r.status].tone} className="whitespace-nowrap">{STATUS[r.status].label}</Pill></td>

@@ -24,7 +24,7 @@ export default async function LeaderYouth() {
   return (
     <>
       <header className="gold-rule bg-navy-900 px-6 pt-8 pb-14 text-white">
-        <Link href="/leader" className="text-[15px] text-white/80 hover:underline">← My tasks</Link>
+        <Link href="/leader" className="text-[15px] text-white/80 hover:underline">← My assignments</Link>
         <h1 className="mt-3 font-serif text-[2rem] leading-tight font-semibold">Youth & young adults</h1>
         <p className="mt-1 text-lg text-white/80">{where}</p>
       </header>

@@ -118,9 +118,7 @@ export default async function TeamsPage() {
                   return (
                     <tr key={t.id} className="border-t border-line align-top">
                       <th scope="row" className="px-5 py-3.5 text-left">
-                        {t.kind === 'person' && t.person_id
-                          ? <Link href={`/admin/members/${t.person_id}`} className="block font-semibold hover:underline">{t.name}</Link>
-                          : <span className="block font-semibold">{t.name}</span>}
+                        <Link href={`/admin/teams/${t.id}`} className="block font-semibold hover:underline">{t.name}</Link>
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
                         {t.kind === 'team' && <TeamMembers members={members.get(t.id) ?? []} />}
                         <div className="mt-1 flex items-baseline gap-3">
@@ -139,7 +137,7 @@ export default async function TeamsPage() {
                         <AccessCell kind={t.kind} members={members.get(t.id) ?? []} openTasks={n} />
                       </td>
                       <td className="px-5 py-3.5">{t.campus_id ? CAMPUS_LABELS[t.campus_id] : 'All'}</td>
-                      <td className="px-5 py-3.5 tabular-nums">{n}</td>
+                      <td className="px-5 py-3.5 tabular-nums">{n > 0 ? <Link href={`/admin/teams/${t.id}`} className="font-semibold whitespace-nowrap text-navy-800 underline underline-offset-2" aria-label={`See ${t.name}'s ${n} open assignments`}>{n} · See all</Link> : 0}</td>
                       <td className={cx('px-5 py-3.5 tabular-nums', late > 0 && 'font-semibold text-urgent')}>{late}</td>
                       <td className="w-48 px-5 py-3.5">
                         <Bar value={n} max={t.weekly_capacity} tone={over ? 'red' : ratio >= 0.8 ? 'gold' : 'navy'} />
