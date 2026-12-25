@@ -1,9 +1,12 @@
 import type { Metadata } from 'next'
 import { requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { hourLabel, notificationSettings, SEND_HOURS } from '@/lib/care/notify'
+import { fmtShort } from '@/lib/dates'
 import { CHANNEL_LABELS, type Channel, type MomentType } from '@/lib/types'
 import { buttonClass, Card, CardHeader, Empty, Field, inputClass, PageTitle, Pill } from '@/components/ui'
-import { deleteTemplate, saveTemplate } from './actions'
+import { deleteTemplate, saveNotificationSettings, saveTemplate } from './actions'
 
 export const metadata: Metadata = { title: 'Message templates' }
 
@@ -48,10 +51,48 @@ function TemplateForm({ t }: { t?: { id: string; name: string; channel: Channel;
   )
 }
 
+
+type NotifySettings = Awaited<ReturnType<typeof notificationSettings>>
+
+/** When the daily overdue nudges and sign-in reminders go out. Admins can change it. */
+function NotificationCard({ s, canEdit }: { s: NotifySettings; canEdit: boolean }) {
+  const hours = Array.from({ length: SEND_HOURS.max - SEND_HOURS.min + 1 }, (_, i) => SEND_HOURS.min + i)
+  return (
+    <Card className="h-fit p-5">
+      <h2 className="font-serif text-lg font-semibold">Leader notifications</h2>
+      <p className="mt-1 text-sm text-ink-muted">
+        Overdue nudges and sign-in reminders go out together once a day. New-task alerts send right away.
+      </p>
+      <form action={saveNotificationSettings} className="mt-4 space-y-3">
+        <fieldset disabled={!canEdit} className="space-y-3">
+          <Field label="Daily send time (Eastern)">
+            <select name="sendHour" defaultValue={s.sendHour} className={inputClass}>
+              {hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+            </select>
+          </Field>
+          <Field label="Nudge when overdue by (hours)" hint={`Tasks move up a step after ${s.escalateAfterHours} hours overdue.`}>
+            <input name="nudgeAfterHours" type="number" min={1} max={168} required defaultValue={s.nudgeAfterHours} className={inputClass} />
+          </Field>
+          <Field label="Sign-in reminder every (days)">
+            <input name="loginReminderDays" type="number" min={1} max={30} required defaultValue={s.loginReminderDays} className={inputClass} />
+          </Field>
+        </fieldset>
+        {canEdit
+          ? <button className={buttonClass('primary', 'sm')}>Save</button>
+          : <p className="text-xs text-ink-muted">Only admins can change these.</p>}
+      </form>
+      <p className="mt-3 text-xs text-ink-muted">{s.lastSentOn ? `Last daily send: ${fmtShort(s.lastSentOn)}` : 'No daily send yet.'}</p>
+    </Card>
+  )
+}
+
 export default async function TemplatesPage() {
-  await requireStaff()
+  const viewer = await requireStaff()
   const supabase = await createClient()
-  const { data: templates } = await supabase.from('message_templates').select('id, name, channel, moment_type, body, updated_at').order('name')
+  const [{ data: templates }, notify] = await Promise.all([
+    supabase.from('message_templates').select('id, name, channel, moment_type, body, updated_at').order('name'),
+    notificationSettings(createAdminClient()),
+  ])
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -88,6 +129,8 @@ export default async function TemplatesPage() {
           </Card>
         </div>
 
+        <div className="space-y-6">
+        <NotificationCard s={notify} canEdit={viewer.isAdmin} />
         <Card className="h-fit p-5">
           <h2 className="font-serif text-lg font-semibold">Variables</h2>
           <p className="mt-1 text-sm text-ink-muted">Filled in automatically when a leader opens the message.</p>
@@ -101,6 +144,7 @@ export default async function TemplatesPage() {
           </dl>
           <p className="mt-4 rounded-lg bg-gold-100 p-3 text-xs text-high">Keep care messages free of any ask. Never mention giving.</p>
         </Card>
+        </div>
       </div>
     </div>
   )

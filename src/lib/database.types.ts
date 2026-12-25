@@ -649,6 +649,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_log": {
+                  Row: {
+                    "channel": string,"id": number,"kind": string,"person_id": string | null,"sent_at": string,"status": string,"task_ids": string[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel": string,"id"?: never,"kind": string,"person_id"?: string | null,"sent_at"?: string,"status": string,"task_ids"?: string[]
+                  }
+                  Update: {
+                    "channel"?: string,"id"?: never,"kind"?: string,"person_id"?: string | null,"sent_at"?: string,"status"?: string,"task_ids"?: string[]
+                  }
+                  Relationships: [
+                    {
+                      foreignKeyName: "notification_log_person_id_fkey"
+                      columns: ["person_id"]
+                      isOneToOne: false
+                      referencedRelation: "people"
+                      referencedColumns: ["id"]
+                    }
+                  ]
                 },"sync_runs": {
                   Row: {
                     "error": string | null,"finished_at": string | null,"id": number,"kind": string,"ok": boolean | null,"started_at": string,"stats": NonNullable<Json>
@@ -665,14 +685,14 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "assignee_team_id": string | null,"case_id": string | null,"completed_at": string | null,"created_at": string,"created_by": string | null,"due_on": string,"escalated_at": string | null,"escalation_level": number,"id": string,"instructions": string | null,"notified_at": string | null,"outcome": Database["public"]['Enums']["task_outcome"] | null,"person_id": string,"sensitive": boolean,"status": Database["public"]['Enums']["task_status"],"subtitle": string | null,"task_type": string,"title": string
+                    "assignee_team_id": string | null,"case_id": string | null,"completed_at": string | null,"created_at": string,"created_by": string | null,"due_on": string,"escalated_at": string | null,"escalation_level": number,"id": string,"instructions": string | null,"notified_at": string | null,"nudged_at": string | null,"outcome": Database["public"]['Enums']["task_outcome"] | null,"person_id": string,"sensitive": boolean,"status": Database["public"]['Enums']["task_status"],"subtitle": string | null,"task_type": string,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assignee_team_id"?: string | null,"case_id"?: string | null,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on": string,"escalated_at"?: string | null,"escalation_level"?: number,"id"?: string,"instructions"?: string | null,"notified_at"?: string | null,"outcome"?: Database["public"]['Enums']["task_outcome"] | null,"person_id": string,"sensitive"?: boolean,"status"?: Database["public"]['Enums']["task_status"],"subtitle"?: string | null,"task_type"?: string,"title": string
+                    "assignee_team_id"?: string | null,"case_id"?: string | null,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on": string,"escalated_at"?: string | null,"escalation_level"?: number,"id"?: string,"instructions"?: string | null,"notified_at"?: string | null,"nudged_at"?: string | null,"outcome"?: Database["public"]['Enums']["task_outcome"] | null,"person_id": string,"sensitive"?: boolean,"status"?: Database["public"]['Enums']["task_status"],"subtitle"?: string | null,"task_type"?: string,"title": string
                   }
                   Update: {
-                    "assignee_team_id"?: string | null,"case_id"?: string | null,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string,"escalated_at"?: string | null,"escalation_level"?: number,"id"?: string,"instructions"?: string | null,"notified_at"?: string | null,"outcome"?: Database["public"]['Enums']["task_outcome"] | null,"person_id"?: string,"sensitive"?: boolean,"status"?: Database["public"]['Enums']["task_status"],"subtitle"?: string | null,"task_type"?: string,"title"?: string
+                    "assignee_team_id"?: string | null,"case_id"?: string | null,"completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string,"escalated_at"?: string | null,"escalation_level"?: number,"id"?: string,"instructions"?: string | null,"notified_at"?: string | null,"nudged_at"?: string | null,"outcome"?: Database["public"]['Enums']["task_outcome"] | null,"person_id"?: string,"sensitive"?: boolean,"status"?: Database["public"]['Enums']["task_status"],"subtitle"?: string | null,"task_type"?: string,"title"?: string
                   }
                   Relationships: [
                     {
