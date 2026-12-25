@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isOneChurchConfigured, rateLimitSnapshot } from '@/lib/onechurch/client'
 import { WEBHOOK_EVENTS } from '@/lib/onechurch/types'
 import { addDays, CHURCH_TZ, fmtShort } from '@/lib/dates'
-import { Bar, buttonClass, Card, CardHeader, cx, Pill } from '@/components/ui'
+import { Bar, buttonClass, Card, CardHeader, cx, Pill, linkButtonClass } from '@/components/ui'
 import { markKeyRotated } from './actions'
 import { ActionButton, MatchReview, WriteBackToggle } from './controls'
 
@@ -98,11 +98,11 @@ export default async function OneChurchPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href="/admin" className="text-sm text-navy-800 hover:underline">← Care queue</Link>
+      <Link href="/admin" className={linkButtonClass()}>← Care queue</Link>
       <header className="mt-3 mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-3xl font-semibold tracking-tight">OneChurch connection</h1>
-          <p className="mt-1 text-[15px] text-ink-muted">{env.onechurchTenant}.onechurchsoftware.com · Admins only</p>
+          <p className="mt-1 text-base text-ink-muted">{env.onechurchTenant}.onechurchsoftware.com · Admins only</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <ActionButton kind="reconcile" label="Run full reconcile" pendingLabel="Starting…" />
@@ -120,7 +120,7 @@ export default async function OneChurchPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
           <p className="text-sm text-ink-muted">Connection</p>
-          <p className={cx('mt-2 flex items-center gap-2 font-serif text-2xl font-semibold', live ? 'text-ok' : configured ? 'text-high' : 'text-ink-muted')}>
+          <p className={cx('mt-2 flex items-center gap-2 text-2xl font-semibold', live ? 'text-ok' : configured ? 'text-high' : 'text-ink-muted')}>
             <span className={cx('size-2.5 rounded-full', live ? 'bg-ok' : configured ? 'bg-warn' : 'bg-ink-muted')} aria-hidden />
             {live ? 'Connected' : configured ? 'Key set' : 'Not connected'}
           </p>
@@ -128,25 +128,25 @@ export default async function OneChurchPage() {
         </Card>
         <Card className="p-4">
           <p className="text-sm text-ink-muted">OneChurch plan</p>
-          <p className="mt-2 font-serif text-2xl font-semibold">Core Plus or Premium</p>
+          <p className="mt-2 text-2xl font-semibold">Core Plus or Premium</p>
           <p className="mt-1 text-xs text-high">Required for API and webhooks · confirm KAM&apos;s plan</p>
         </Card>
         <Card className="p-4">
           <p className="text-sm text-ink-muted">API rate limit</p>
-          <p className="mt-2 font-serif text-2xl font-semibold">{rate.used} of {rate.limit} <span className="font-sans text-sm font-normal text-ink-muted">requests / 10 sec</span></p>
+          <p className="mt-2 text-2xl font-semibold">{rate.used} of {rate.limit} <span className="font-sans text-sm font-normal text-ink-muted">requests / 10 sec</span></p>
           <Bar value={rate.used} max={rate.limit} className="mt-2" />
           <p className="mt-1 text-xs text-ink-muted">This server, right now{rate.remaining !== null ? ` · OneChurch says ${rate.remaining} left` : ''}</p>
         </Card>
         <Card className="p-4">
           <p className="text-sm text-ink-muted">Sign-ins matched</p>
-          <p className="mt-2 font-serif text-2xl font-semibold">{(matched.count ?? 0).toLocaleString()} <span className="font-sans text-sm font-normal text-ink-muted">of {(totalProfiles.count ?? 0).toLocaleString()}</span></p>
+          <p className="mt-2 text-2xl font-semibold">{(matched.count ?? 0).toLocaleString()} <span className="font-sans text-sm font-normal text-ink-muted">of {(totalProfiles.count ?? 0).toLocaleString()}</span></p>
           {openReviews.length > 0
-            ? <a href="#matching" className="mt-1 block text-xs text-navy-800 underline">{openReviews.length} waiting for review</a>
+            ? <a href="#matching" className="mt-1 inline-flex min-h-11 items-center text-sm text-navy-800 underline lg:min-h-6">{openReviews.length} waiting for review</a>
             : <p className="mt-1 text-xs text-ink-muted">Nothing waiting for review</p>}
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[360px_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <Card className="pb-5">
           <CardHeader title="API key" right={<a href="#rotate" className={buttonClass('secondary', 'sm')}>Rotate key</a>} />
           <dl className="grid grid-cols-[96px_1fr] gap-y-3 px-5 text-sm">
@@ -157,7 +157,7 @@ export default async function OneChurchPage() {
             <dt className="text-ink-muted">Rotation</dt>
             <dd>
               Every 90 days · {rotatedOn ? `next ${fmtShort(addDays(rotatedOn, 90))}` : 'no rotation logged'}
-              <form action={markKeyRotated} className="mt-1"><button className="text-xs text-navy-800 underline">Mark rotated today</button></form>
+              <form action={markKeyRotated} className="mt-1"><button className={linkButtonClass()}>Mark rotated today</button></form>
             </dd>
           </dl>
           <h3 className="mt-5 px-5 text-sm font-semibold">Custom permissions</h3>
@@ -173,7 +173,7 @@ export default async function OneChurchPage() {
             ))}
           </ul>
           <details id="rotate" className="mx-5 mt-4 rounded-lg bg-canvas p-3 text-sm">
-            <summary className="cursor-pointer font-medium">How to rotate the key</summary>
+            <summary className="-my-2 cursor-pointer py-3 font-medium lg:py-2">How to rotate the key</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink-muted">
               <li>In OneChurch, go to Settings → API / Webhooks → API Keys → Add New.</li>
               <li>Name it &ldquo;KAM Care backend&rdquo;, choose <strong>Custom</strong> access and set the permissions above.</li>
@@ -199,9 +199,9 @@ export default async function OneChurchPage() {
                 <tbody>
                   {WEBHOOK_EVENTS.map((e, i) => (
                     <tr key={e} className="border-t border-line">
-                      <td className="px-5 py-3 font-mono text-[13px] font-semibold">
+                      <td className="px-5 py-3 font-mono text-xs font-semibold">
                         {e}
-                        {!subscribed.has(e) && <span className="ml-2 font-sans text-[11px] font-normal text-high">not subscribed</span>}
+                        {!subscribed.has(e) && <span className="ml-2 font-sans text-xs font-normal text-high">not subscribed</span>}
                       </td>
                       <td className="px-5">{EVENT_DOES[e]}</td>
                       <td className="px-5 tabular-nums">{counts[i].count ?? 0}</td>
@@ -266,7 +266,7 @@ export default async function OneChurchPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card id="matching" className="px-5 pb-3">
-          <h2 className="pt-5 font-serif text-xl font-semibold">Matching sign-ins to People</h2>
+          <h2 className="pt-5 text-lg font-semibold">Matching sign-ins to People</h2>
           <ol className="mt-3 mb-3 list-decimal space-y-1 pl-5 text-sm">
             <li>Verified email matches one OneChurch person</li>
             <li>Otherwise, verified mobile matches one person</li>
@@ -287,7 +287,7 @@ export default async function OneChurchPage() {
         </Card>
 
         <section className="h-fit rounded-xl bg-navy-900 p-5 text-white">
-          <h2 className="font-serif text-xl font-semibold">Sync rules</h2>
+          <h2 className="text-lg font-semibold">Sync rules</h2>
           <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-white/90">
             <li>Webhooks first; a nightly reconcile at 2 AM catches anything missed</li>
             <li>Requests queue under 30 per 10 seconds; on a 429, wait for Retry-After</li>

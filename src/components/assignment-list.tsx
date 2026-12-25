@@ -19,7 +19,7 @@ export function AssignmentList({ items, today }: { items: Assignment[]; today: s
       {groups.map((g) => (
         <section key={g.label}>
           <h2 className={cx('mb-2 px-1 text-lg font-semibold', g.late && 'text-urgent')}>{g.label} · {g.rows.length}</h2>
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
             {g.rows.map((t) => (
               <li key={t.id}>
                 <Link href={t.href} className="flex min-h-16 items-center gap-3 px-5 py-4 hover:bg-canvas focus-visible:-outline-offset-2">
@@ -30,9 +30,9 @@ export function AssignmentList({ items, today }: { items: Assignment[]; today: s
                       {t.outcome === 'left_message' && <Pill tone="warn">Left a message</Pill>}
                       {t.outcome === 'needs_pastor' && <Pill tone="bad">With a pastor</Pill>}
                     </span>
-                    <span className="block text-[16px] text-ink-muted">{t.title}{t.subtitle ? ` · ${t.subtitle}` : ''}</span>
+                    <span className="block text-base text-ink-muted">{t.title}{t.subtitle ? ` · ${t.subtitle}` : ''}</span>
                   </span>
-                  <span className={cx('shrink-0 text-right text-[15px]', g.late ? 'font-semibold text-urgent' : 'text-ink-muted')}>{dueLabel(t.dueOn, today)}</span>
+                  <span className={cx('shrink-0 text-right text-base', g.late ? 'font-semibold text-urgent' : 'text-ink-muted')}>{dueLabel(t.dueOn, today)}</span>
                   <ChevronRight className="size-5 shrink-0 text-ink-muted" aria-hidden />
                 </Link>
               </li>

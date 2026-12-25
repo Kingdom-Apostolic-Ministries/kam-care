@@ -39,13 +39,13 @@ export default function AcceptInvite() {
       {problem ? (
         <>
           <h1 className="mt-6 mb-2 font-serif text-3xl font-semibold">This link has expired</h1>
-          <p className="text-[15px] text-ink">
+          <p className="text-base text-ink">
             {problem === 'expired' ? 'It may have been used already, or it’s more than a day old.' : problem}{' '}
             Ask your care team to send a new one, or <a href="/login" className="font-semibold text-navy-800 underline">go to sign in</a> and choose &ldquo;Forgot password?&rdquo;.
           </p>
         </>
       ) : (
-        <p className="mt-6 text-[15px] text-ink-muted" role="status">Signing you in…</p>
+        <p className="mt-6 text-base text-ink-muted" role="status">Signing you in…</p>
       )}
     </div>
   )

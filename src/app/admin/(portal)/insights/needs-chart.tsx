@@ -15,10 +15,10 @@ export function NeedsChart({ months }: { months: Month[] }) {
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-3">
-        <h2 className="font-serif text-xl font-semibold">Care needs vs. needs met</h2>
+        <h2 className="text-lg font-semibold">Care needs vs. needs met</h2>
         <ul className="flex gap-4 text-xs text-ink-muted" aria-label="Legend">
-          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: FLAGGED }} /> Needs flagged</li>
-          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: MET }} /> Closed within 72h</li>
+          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded" style={{ background: FLAGGED }} /> Needs flagged</li>
+          <li className="flex items-center gap-1.5"><span className="size-2.5 rounded" style={{ background: MET }} /> Closed within 72h</li>
         </ul>
       </div>
 
@@ -56,7 +56,7 @@ export function NeedsChart({ months }: { months: Month[] }) {
       </div>
 
       <details className="mt-3 px-5 text-sm">
-        <summary className="cursor-pointer text-navy-800">Show as table</summary>
+        <summary className="cursor-pointer py-3 text-navy-800 lg:py-1.5">Show as table</summary>
         <table className="mt-2 w-full text-left">
           <thead className="text-xs text-ink-muted"><tr><th className="py-1">Month</th><th>Flagged</th><th>Closed within 72h</th></tr></thead>
           <tbody>

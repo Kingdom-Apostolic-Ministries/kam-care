@@ -11,7 +11,7 @@ async function ResetBody() {
   const { data } = await supabase.auth.getUser()
   if (!data.user) {
     return (
-      <p className="text-[15px] text-ink">
+      <p className="text-base text-ink">
         This reset link has expired or was already used.{' '}
         <a href="/login" className="font-semibold text-navy-800 underline">Go to sign in</a> and choose &ldquo;Forgot password?&rdquo; to get a new one.
       </p>
@@ -19,7 +19,7 @@ async function ResetBody() {
   }
   return (
     <>
-      <p className="mb-4 text-[15px] text-ink-muted">For {data.user.email}</p>
+      <p className="mb-4 text-base text-ink-muted">For {data.user.email}</p>
       <NewPasswordForm />
     </>
   )
@@ -33,7 +33,7 @@ async function Heading({ searchParams }: { searchParams: Search }) {
   return (
     <>
       <h1 className="mt-6 mb-2 font-serif text-3xl font-semibold">{welcome ? 'Welcome to KAM Care' : 'Choose a new password'}</h1>
-      {welcome && <p className="mb-2 text-[15px] text-ink">Choose a password to finish setting up your sign-in.</p>}
+      {welcome && <p className="mb-2 text-base text-ink">Choose a password to finish setting up your sign-in.</p>}
     </>
   )
 }

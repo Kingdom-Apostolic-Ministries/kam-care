@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { hourLabel, notificationSettings, SEND_HOURS } from '@/lib/care/notify'
 import { fmtShort } from '@/lib/dates'
 import { CHANNEL_LABELS, type Channel, type MomentType } from '@/lib/types'
-import { buttonClass, Card, CardHeader, Empty, Field, inputClass, PageTitle, Pill } from '@/components/ui'
+import { buttonClass, Card, CardHeader, Empty, Field, inputClass, PageTitle, Pill, linkButtonClass } from '@/components/ui'
 import { deleteTemplate, saveNotificationSettings, saveTemplate } from './actions'
 
 export const metadata: Metadata = { title: 'Message templates' }
@@ -59,7 +59,7 @@ function NotificationCard({ s, canEdit }: { s: NotifySettings; canEdit: boolean 
   const hours = Array.from({ length: SEND_HOURS.max - SEND_HOURS.min + 1 }, (_, i) => SEND_HOURS.min + i)
   return (
     <Card className="h-fit p-5">
-      <h2 className="font-serif text-lg font-semibold">Leader notifications</h2>
+      <h2 className="text-lg font-semibold">Leader notifications</h2>
       <p className="mt-1 text-sm text-ink-muted">
         Each morning, leaders with tasks overdue, due today or newly assigned get one email listing them. New-task alerts send right away.
       </p>
@@ -110,12 +110,12 @@ export default async function TemplatesPage() {
                 </div>
                 <form action={deleteTemplate}>
                   <input type="hidden" name="id" value={t.id} />
-                  <button className="text-sm text-urgent hover:underline">Delete</button>
+                  <button className={linkButtonClass('urgent')}>Delete</button>
                 </form>
               </div>
               <p className="mt-3 rounded-lg bg-canvas p-3 text-sm whitespace-pre-wrap">{t.body}</p>
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm text-navy-800">Edit</summary>
+                <summary className={linkButtonClass()}>Edit</summary>
                 <div className="mt-3"><TemplateForm t={t} /></div>
               </details>
             </Card>
@@ -129,7 +129,7 @@ export default async function TemplatesPage() {
         <div className="space-y-6">
         <NotificationCard s={notify} canEdit={viewer.isAdmin} />
         <Card className="h-fit p-5">
-          <h2 className="font-serif text-lg font-semibold">Variables</h2>
+          <h2 className="text-lg font-semibold">Variables</h2>
           <p className="mt-1 text-sm text-ink-muted">Filled in automatically when a leader opens the message.</p>
           <dl className="mt-3 space-y-3 text-sm">
             {VARIABLES.map((x) => (

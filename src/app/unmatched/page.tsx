@@ -28,7 +28,7 @@ export default function Unmatched() {
       </p>
       <div className="mt-6 rounded-xl border border-line bg-white p-5">
         <h2 className="font-semibold">What happens next</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px]">
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-base">
           <li>Member Services will match your account, usually within a day or two.</li>
           <li>You can speed it up by updating your email or mobile in OneChurch at kam.onechurchsoftware.com.</li>
           <li>Need prayer or help right now? Call the church office or speak to any pastor.</li>

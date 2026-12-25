@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { suggestTeam } from '@/lib/care/engine'
 import { fmtShort, todayISO } from '@/lib/dates'
 import { CAMPUS_LABELS } from '@/lib/types'
-import { Bar, buttonClass, Card, CardHeader, cx, inputClass, Pill } from '@/components/ui'
+import { Bar, buttonClass, Card, CardHeader, cx, inputClass, Pill, linkButtonClass } from '@/components/ui'
 import { ACCESS_LABEL, loadTeamMembers, type Member } from './access'
 import { AddLeader } from './add-leader'
 import { EditLeader } from './edit-leader'
@@ -84,11 +84,11 @@ export default async function TeamsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <Link href="/admin" className="text-sm text-navy-800 hover:underline">← Care queue</Link>
+      <Link href="/admin" className={linkButtonClass()}>← Care queue</Link>
       <header className="mt-3 mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-3xl font-semibold tracking-tight">Care teams</h1>
-          <p className="mt-1 text-[15px] text-ink-muted">Who&apos;s carrying what, and where to send the next task</p>
+          <p className="mt-1 text-base text-ink-muted">Who&apos;s carrying what, and where to send the next task</p>
         </div>
         <AddLeader />
       </header>
@@ -120,10 +120,10 @@ export default async function TeamsPage() {
                   return (
                     <tr key={t.id} className="border-t border-line align-top">
                       <th scope="row" className="py-3.5 pr-3 pl-5 text-left">
-                        <Link href={`/admin/teams/${t.id}`} className="block font-semibold hover:underline">{t.name}</Link>
+                        <Link href={`/admin/teams/${t.id}`} className="block py-1 font-semibold hover:underline">{t.name}</Link>
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
                         {t.kind === 'team' && <TeamMembers members={members.get(t.id) ?? []} />}
-                        <div className="mt-1 flex items-baseline gap-3">
+                        <div className="mt-1 flex items-center gap-4">
                           <EditLeader
                             team={t}
                             personId={t.person_id}
@@ -190,7 +190,7 @@ export default async function TeamsPage() {
           </Card>
 
           <Card className="p-5">
-            <h2 className="font-serif text-xl font-semibold">Escalation path</h2>
+            <h2 className="text-lg font-semibold">Escalation path</h2>
             <ol className="mt-4 space-y-3">
               {['Care leader / deacon', 'Campus pastor', 'Associate pastor, Member Care', 'Senior pastor'].map((s, i) => (
                 <li key={s} className="flex items-center gap-3 text-sm">
@@ -199,7 +199,7 @@ export default async function TeamsPage() {
                 </li>
               ))}
             </ol>
-            <p className="mt-4 rounded-lg bg-urgent-bg p-3 text-sm text-[#7a1a12]">
+            <p className="mt-4 rounded-lg bg-urgent-bg p-3 text-sm text-urgent">
               <strong>Auto-escalate:</strong> a task 48h overdue moves up one level. A safety concern goes straight to step 4.
             </p>
           </Card>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState, useState, useTransition } from 'react'
-import { buttonClass, cx, inputClass } from '@/components/ui'
+import { buttonClass, cx, inputClass, linkButtonClass } from '@/components/ui'
 import { SENSITIVE_REASONS } from '@/lib/types'
 import { addDays, fmtShort } from '@/lib/dates'
 import {
@@ -11,7 +11,7 @@ import {
 function Status({ state, dark }: { state: ActionState; dark?: boolean }) {
   if (!state) return null
   return (
-    <p role="status" className={cx('text-sm', state.error ? (dark ? 'text-[#ffb4ab]' : 'text-urgent') : dark ? 'text-white/80' : 'text-ok')}>
+    <p role="status" className={cx('text-sm', state.error ? (dark ? 'text-urgent-on-dark' : 'text-urgent') : dark ? 'text-white/80' : 'text-ok')}>
       {state.error ?? state.ok}
     </p>
   )
@@ -43,7 +43,7 @@ export function NextActionComposer({ personId, caseId, suggested, urgent, safety
           name="body"
           defaultValue={suggested}
           rows={4}
-          className="w-full rounded-lg border border-white/15 bg-navy-800/60 p-3 text-[15px] leading-relaxed text-white placeholder:text-white/50 focus:border-white/40 focus:outline-none"
+          className="w-full rounded-lg border border-white/45 bg-navy-800/60 p-3 text-base leading-relaxed text-white placeholder:text-white/75 focus:border-white/40 focus-visible:outline-white"
         />
         <div className="mt-3 flex flex-wrap gap-2">
           <button name="intent" value="text" className="inline-flex items-center rounded-lg bg-white px-5 py-2 text-sm font-semibold text-navy-900 hover:bg-navy-50 disabled:opacity-60" disabled={pending}>{pending ? 'Working…' : 'Send text'}</button>
@@ -108,7 +108,7 @@ export function AssignFollowUp({ personId, caseId, teams, defaultTeam, today, de
   const [due, setDue] = useState(defaultDue)
   return (
     <details className="rounded-lg border border-line bg-canvas/60 p-4">
-      <summary className="cursor-pointer text-[15px] font-semibold text-navy-800">Assign a new follow-up</summary>
+      <summary className="cursor-pointer text-base font-semibold text-navy-800">Assign a new follow-up</summary>
       <form action={action} className="mt-3">
       <input type="hidden" name="personId" value={personId} />
       {caseId && <input type="hidden" name="caseId" value={caseId} />}
@@ -154,7 +154,7 @@ export function AssignFollowUp({ personId, caseId, teams, defaultTeam, today, de
       </label>
       <div className="mt-3 border-t border-line pt-3">
         <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" name="sensitive" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} className="mt-1 size-4 accent-navy-800" />
+          <input type="checkbox" name="sensitive" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} className="mt-1 size-5 accent-navy-800" />
           <span>
             <span className="font-semibold">Flag this as a sensitive matter</span>
             <span className="block text-xs text-ink-muted">
@@ -194,13 +194,13 @@ export function ChangeAccess({ personId, caseId, current }: { personId: string; 
   const [state, action, pending] = useActionState(changeAccess, null)
   const [open, setOpen] = useState(false)
   if (!open) {
-    return <button onClick={() => setOpen(true)} className="text-sm font-semibold text-gold-500 underline underline-offset-2">Change access</button>
+    return <button onClick={() => setOpen(true)} className="inline-flex min-h-11 items-center text-sm font-semibold text-gold-500 underline underline-offset-2 lg:min-h-8">Change access</button>
   }
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="personId" value={personId} />
       <input type="hidden" name="caseId" value={caseId} />
-      <select name="visibility" defaultValue={current ?? 'pastors'} className="rounded-md border border-white/20 bg-navy-900 px-2 py-1 text-sm text-white" aria-label="Who can see the details">
+      <select name="visibility" defaultValue={current ?? 'pastors'} className="rounded-lg border border-white/20 bg-navy-900 px-2 py-1 text-sm text-white" aria-label="Who can see the details">
         <option value="pastors">Pastors only</option>
         <option value="pastors_and_staff">Pastors and care staff</option>
         <option value="none">Not sensitive</option>
@@ -222,7 +222,7 @@ export function PrimaryLeader({ personId, teams, current }: { personId: string; 
     return (
       <>
         <span className="block font-semibold">{current?.name ?? 'Not set'}</span>
-        <button type="button" onClick={() => setOpen(true)} className="text-xs text-navy-800 hover:underline" aria-label="Change primary care leader">{current ? 'Change' : 'Choose'}</button>
+        <button type="button" onClick={() => setOpen(true)} className={linkButtonClass()} aria-label="Change primary care leader">{current ? 'Change' : 'Choose'}</button>
       </>
     )
   }
@@ -285,7 +285,7 @@ export function FlagForCare({ personId, teams, defaultTeam }: { personId: string
         </label>
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="sensitive" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} className="size-4 accent-navy-800" />
+        <input type="checkbox" name="sensitive" checked={sensitive} onChange={(e) => setSensitive(e.target.checked)} className="size-5 accent-navy-800" />
         Sensitive matter
       </label>
       {sensitive && (
@@ -393,7 +393,7 @@ export function SignInAccess({ personId, firstName, status, canFix }: { personId
       <form className="space-y-3">
         <input type="hidden" name="personId" value={personId} />
         <p className="text-sm">
-          <span className={cx('mr-2 inline-block size-2 rounded-full', status.state === 'active' ? 'bg-ok' : status.state === 'invited' ? 'bg-warn' : 'bg-[#c9c4ba]')} aria-hidden />
+          <span className={cx('mr-2 inline-block size-2 rounded-full', status.state === 'active' ? 'bg-ok' : status.state === 'invited' ? 'bg-warn' : 'bg-field')} aria-hidden />
           {summary}
           {status.email && <span className="block truncate pl-4 text-xs text-ink-muted">{status.email}</span>}
         </p>
@@ -429,7 +429,7 @@ function FixMistypedSignIn({ personId, firstName, correctEmail }: { personId: st
   const [typed, setTyped] = useState('')
   return (
     <details className="border-t border-line pt-3">
-      <summary className="cursor-pointer text-sm font-semibold text-navy-800">Signed up with a mistyped email?</summary>
+      <summary className="cursor-pointer py-3 text-sm font-semibold text-navy-800 lg:py-1.5">Signed up with a mistyped email?</summary>
       <form
         action={action}
         onSubmit={(e) => {
@@ -456,7 +456,7 @@ export function DeleteMember({ personId, firstName }: { personId: string; firstN
   const ready = typed.trim().toLowerCase() === firstName.trim().toLowerCase()
   return (
     <details>
-      <summary className="cursor-pointer text-sm font-semibold text-urgent">Delete {firstName} from KAM Care</summary>
+      <summary className="-my-2 cursor-pointer py-3 text-sm font-semibold text-urgent lg:py-2">Delete {firstName} from KAM Care</summary>
       <form action={action} className="mt-3 space-y-2">
         <input type="hidden" name="personId" value={personId} />
         <p className="text-xs text-ink-muted">

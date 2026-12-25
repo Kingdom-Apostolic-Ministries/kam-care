@@ -9,7 +9,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { loadMember, recentWeekdays } from '@/lib/data/member'
 import { addDays, daysBetween, dueLabel, fmtShort, todayISO } from '@/lib/dates'
 import { CAMPUS_LABELS, CHANNEL_LABELS, CHECKIN_LABELS, ROLE_LABELS, SAFETY_REASON } from '@/lib/types'
-import { Card, CardHeader, Empty, Initials, PastorsOnly, Pill, buttonClass, cx } from '@/components/ui'
+import { Card, CardHeader, Empty, Initials, PastorsOnly, Pill, buttonClass, cx, linkButtonClass } from '@/components/ui'
 import { getAccess, getLoginStatus } from '@/lib/accounts'
 import { EditLeader } from '../../teams/edit-leader'
 import { RemoveLeader } from '../../teams/remove-leader'
@@ -18,7 +18,7 @@ import { ActivityFeed, AssignFollowUp, ChangeAccess, CheckInNextWeek, DeleteMemb
 export const metadata: Metadata = { title: 'Member' }
 
 const DOT: Record<string, string> = {
-  urgent: 'bg-urgent', high: 'bg-warn', normal: 'bg-navy-800', good: 'bg-[#2e8b57]',
+  urgent: 'bg-urgent', high: 'bg-warn', normal: 'bg-navy-800', good: 'bg-ok',
 }
 
 export default async function MemberPage({ params }: { params: Promise<{ id: string }> }) {
@@ -75,7 +75,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="mx-auto max-w-[1180px]">
-      <Link href="/admin" className="mb-4 inline-block text-sm text-navy-800 hover:underline">← Back to care queue</Link>
+      <Link href="/admin" className={cx(linkButtonClass(), 'mb-2')}>← Back to care queue</Link>
 
       {c?.sensitive && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-navy-800 px-5 py-3.5 text-white">
@@ -115,7 +115,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <div>
             <dt className="text-xs text-ink-muted">Care score</dt>
             <dd className="mt-1">
-              <span className={cx('font-serif text-2xl font-semibold', (care?.care_score ?? 100) < 50 && 'text-urgent')}>{care?.care_score ?? '—'}</span>
+              <span className={cx('text-2xl font-semibold', (care?.care_score ?? 100) < 50 && 'text-urgent')}>{care?.care_score ?? '—'}</span>
               <span className="text-ink-muted"> / 100</span>
               {care?.care_score_delta_14d ? (
                 <span className={cx('block text-xs', care.care_score_delta_14d < 0 ? 'text-urgent' : 'text-ok')}>
@@ -127,7 +127,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <div>
             <dt className="text-xs text-ink-muted">Last touch</dt>
             <dd className="mt-1">
-              <span className="font-serif text-2xl font-semibold">{lastTouchDays === null ? '—' : `${lastTouchDays}d`}</span>
+              <span className="text-2xl font-semibold">{lastTouchDays === null ? '—' : `${lastTouchDays}d`}</span>
               {care?.last_touch_summary && <span className="block max-w-[10rem] text-xs text-ink-muted">{care.last_touch_summary}</span>}
             </dd>
           </div>
@@ -148,11 +148,11 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 <p className="text-xs font-semibold tracking-wider text-gold-500 uppercase">Next best action · {c.urgency}</p>
                 {c.confidence && <span className="rounded-full bg-navy-800 px-3 py-1 text-xs">Confidence: {c.confidence}</span>}
               </div>
-              <h2 className="mt-1 mb-4 font-serif text-2xl font-semibold">
+              <h2 className="mt-1 mb-4 text-2xl font-semibold">
                 {c.action_title}{c.action_detail ? <span className="block text-base font-normal text-white/80">{c.action_detail}</span> : null}
               </h2>
               {c.sensitive_reason === SAFETY_REASON && (
-                <p className="mb-4 rounded-lg bg-urgent-bg px-4 py-3 text-[15px] text-urgent">
+                <p className="mb-4 rounded-lg bg-urgent-bg px-4 py-3 text-base text-urgent">
                   <b>Someone may be in danger.</b> Call rather than text. If you believe they are in danger now, call 911 and give their address, and say so if they are in another city. For thoughts of suicide, call 988 with them.
                   {person.phone && <a href={`tel:${person.phone}`} className="mt-2 block font-semibold underline">Call {person.first_name} at {person.phone}</a>}
                 </p>
@@ -183,7 +183,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 </p>
               ) : (
                 <>
-                  <h2 className="mb-1 font-serif text-xl font-semibold">No open care need</h2>
+                  <h2 className="mb-1 text-lg font-semibold">No open care need</h2>
                   <p className="mb-4 text-sm text-ink-muted">Noticed something? Flag it and it goes into the care queue.</p>
                   <FlagForCare personId={person.id} teams={m.teams} defaultTeam={m.primaryTeam?.id ?? null} />
                   <div className="mt-6 border-t border-line pt-4">
@@ -202,7 +202,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
 
           {m.otherCases.length > 0 && (
             <Card className="p-5">
-              <h2 className="font-serif text-lg font-semibold">Also open for {person.first_name}</h2>
+              <h2 className="text-lg font-semibold">Also open for {person.first_name}</h2>
               <ul className="mt-2 space-y-1.5 text-sm">
                 {m.otherCases.map((o) => <li key={o.id}><b>{o.action_title}</b> · {o.why_flagged}</li>)}
               </ul>
@@ -228,7 +228,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                       {t.due_on < today ? <Pill tone="bad">{dueLabel(t.due_on)}</Pill>
                         : t.status === 'due' ? <Pill tone="bad">Due today</Pill>
                           : <Pill tone="navy">Scheduled</Pill>}
-                      {t.escalation_level > 1 && <span className="mt-1 block text-[11px] text-high">Escalated · step {t.escalation_level}</span>}
+                      {t.escalation_level > 1 && <span className="mt-1 block text-xs text-high">Escalated · step {t.escalation_level}</span>}
                     </span>
                   </li>
                 ))}
@@ -259,7 +259,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         <div className="space-y-6">
           {isLeader && (
             <Card className="p-5">
-              <h2 className="mb-3 font-serif text-lg font-semibold">Care leadership</h2>
+              <h2 className="mb-3 text-lg font-semibold">Care leadership</h2>
               <div className="space-y-3 text-sm">
                 {m.leaderEntries.map(({ team, openTasks }) => (
                   <div key={team.id}>
@@ -277,19 +277,19 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                   <p><span className="text-ink-muted">KAM Care access: </span>{ROLE_LABELS[access?.role ?? 'member']}{access?.isAdmin && ' · Admin'}</p>
                   {m.leaderEntries.length === 0 && <EditLeader team={null} name={person.display_name ?? person.first_name} {...editProps} />}
                 </div>
-                <Link href="/admin/teams" className="inline-block text-xs text-navy-800 hover:underline">All care teams</Link>
+                <Link href="/admin/teams" className={linkButtonClass()}>All care teams</Link>
               </div>
             </Card>
           )}
 
           <Card className="p-5">
-            <h2 className="mb-3 font-serif text-lg font-semibold">KAM Care sign-in</h2>
+            <h2 className="mb-3 text-lg font-semibold">KAM Care sign-in</h2>
             <SignInAccess personId={person.id} firstName={person.first_name} status={login} canFix={viewer.isAdmin} />
             <Link href={`/admin/communications?to=${person.id}`} className={cx(buttonClass('secondary', 'sm'), 'mt-3')}>Send a message</Link>
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-3 font-serif text-lg font-semibold">Last 12 weeks</h2>
+            <h2 className="mb-3 text-lg font-semibold">Last 12 weeks</h2>
             {[['Sunday 10 AM', 'sunday', sundays], ['Tue Bible Study', 'bible_study', tuesdays]].map(([label, kind, days]) => (
               <div key={label as string} className="mb-2 flex items-center gap-2">
                 <span className="w-16 shrink-0 text-xs text-ink-muted">{label as string}</span>
@@ -298,7 +298,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                     <span
                       key={d}
                       title={`${fmtShort(d)} · ${attended(kind as string, d) ? 'attended' : 'not recorded'}`}
-                      className={cx('size-2.5 rounded-sm', attended(kind as string, d) ? 'bg-navy-800' : 'bg-[#e4e0d8]')}
+                      className={cx('size-2.5 rounded', attended(kind as string, d) ? 'bg-navy-800' : 'bg-field/40')}
                     />
                   ))}
                 </span>
@@ -308,7 +308,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-3 font-serif text-lg font-semibold">Check-in trend</h2>
+            <h2 className="mb-3 text-lg font-semibold">Check-in trend</h2>
             {m.checkins.length ? (
               <>
                 <div className="flex h-24 items-end gap-1.5" role="img" aria-label={`Last ${m.checkins.length} check-ins: ${m.checkins.map((x) => CHECKIN_LABELS[x.score]).join(', ')}`}>
@@ -330,7 +330,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           </Card>
 
           <Card className="p-5">
-            <h2 className="mb-3 font-serif text-lg font-semibold">Household & connections</h2>
+            <h2 className="mb-3 text-lg font-semibold">Household & connections</h2>
             <ul className="space-y-2 text-sm">
               {m.household.map((h) => (
                 <li key={h.id} className="flex justify-between gap-2">
@@ -355,15 +355,15 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           )}
 
           {viewer.role === 'pastor' && (
-            <section className="rounded-xl border border-[#f0dfb8] bg-[#fdf7ea] p-5">
+            <section className="rounded-xl border border-gold-500/40 bg-gold-100/60 p-5">
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-serif text-lg font-semibold">Pastoral notes</h2>
+                <h2 className="text-lg font-semibold">Pastoral notes</h2>
                 <PastorsOnly />
               </div>
               <PastoralNoteForm personId={person.id} />
               <ul className="mt-4 space-y-3 text-sm">
                 {m.notes.map((n) => (
-                  <li key={n.id} className="border-t border-[#f0dfb8] pt-2">
+                  <li key={n.id} className="border-t border-gold-500/40 pt-2">
                     <span className="text-xs text-ink-muted">{fmtShort(n.created_at)}</span>
                     <p className="whitespace-pre-wrap">{n.body}</p>
                   </li>

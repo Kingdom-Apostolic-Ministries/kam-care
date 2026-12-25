@@ -13,7 +13,7 @@ export function AddLeader() {
     <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="add-leader-title">
       <form action={action} className="w-full max-w-lg space-y-4 rounded-xl bg-white p-6 shadow-xl">
         <div>
-          <h2 id="add-leader-title" className="font-serif text-xl font-semibold">Add a leader or team</h2>
+          <h2 id="add-leader-title" className="text-lg font-semibold">Add a leader or team</h2>
           <p className="mt-1 text-sm text-ink-muted">Leaders must be a named person in OneChurch. Their KAM Care access comes from their OneChurch groups; use Edit to change it.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -40,7 +40,7 @@ export function AddLeader() {
           <Field label="Weekly limit"><input name="capacity" type="number" min={1} max={200} defaultValue={6} required className={inputClass} /></Field>
           <Field label="Gifted for" hint="Comma separated, e.g. hospital, seniors, men" className="sm:col-span-2"><input name="gifted" className={inputClass} /></Field>
           <label className="flex items-start gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" name="servesYouth" className="mt-0.5 size-4 accent-navy-800" />
+            <input type="checkbox" name="servesYouth" className="mt-0.5 size-5 accent-navy-800" />
             <span>Youth ministry<span className="block text-xs text-ink-muted">Care leaders here can open the youth page, which names minors at this campus.</span></span>
           </label>
           <Field label="OneChurch group id (optional)" hint="Mirror this team's members from a OneChurch group." className="sm:col-span-2">

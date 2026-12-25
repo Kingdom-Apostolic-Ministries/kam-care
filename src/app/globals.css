@@ -25,6 +25,13 @@
   --font-sans: var(--font-noto), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-playfair), Georgia, serif;
 
+  /* Text sizes: xs 13, sm 14, base 16, lg 18, xl 20, 2xl 24, 3xl 32 (page titles). Don't add one-off sizes.
+     Corners: rounded for tags, rounded-lg for controls, rounded-xl for cards, rounded-full for pills. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.375rem;
+
   --color-navy-950: #062744;
   --color-navy-900: #08325a;     /* sidebar, hero panels */
   --color-navy-800: #0b4373;     /* primary buttons */
@@ -35,12 +42,15 @@
   --color-gold-100: #fbf1dc;
 
   --color-canvas: #f4f5f8;       /* page background */
-  --color-line: #e3e5ea;         /* card borders */
+  --color-line: #e3e5ea;         /* card borders and dividers */
+  --color-field: #7d8493;        /* outlines of things you type in or pick; at least 3:1 on white and canvas */
+  --color-track: #e9ebf0;        /* quiet fills: neutral pills, empty bars */
   --color-ink: #1b1d22;
   --color-ink-muted: #5b6170;
 
   --color-urgent: #b42318;
   --color-urgent-bg: #fde8e7;
+  --color-urgent-on-dark: #ffb4ab;
   --color-high: #93590a;
   --color-high-bg: #fdf0dc;
   --color-normal: #1f3a5f;
@@ -55,12 +65,12 @@
   --color-tile-sky: #e4ebf5;
 }
 
-html { background: var(--color-canvas); --layout-toggle-h: 2rem; }
+html { background: var(--color-canvas); --layout-toggle-h: 2.125rem; }
 /* Mobile layout on a big screen: a phone-width column. Desktop layout in a small window: scroll sideways. */
 html[data-layout="mobile"] body, html[data-layout="mobile"] .bottom-tabs { max-width: 28rem; margin-inline: auto; }
 html[data-layout="desktop"] body { min-width: 64rem; }
 /* A phone shrinks the desktop page to fit, so enlarge the switch to keep "Mobile" easy to tap. */
-@media (max-device-width: 40rem) { html[data-layout="desktop"] { --layout-toggle-h: 5.5rem; } html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
+@media (max-device-width: 40rem) { html[data-layout="desktop"] { --layout-toggle-h: 5.85rem; } html[data-layout="desktop"] .layout-toggle { zoom: 2.75; } }
 body {
   background: var(--color-canvas);
   color: var(--color-ink);
@@ -68,7 +78,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.font-serif { font-family: var(--font-serif); }
+/* Playfair is for page titles and the KAM Care name. Its default numerals look like letters, so ask for
+   full-height ones; headings and figures use Noto Sans. */
+.font-serif { font-family: var(--font-serif); font-variant-numeric: lining-nums; }
 
 /* Thin gold rule across the top of hero panels */
 .gold-rule { box-shadow: inset 0 4px 0 var(--color-gold-500); }

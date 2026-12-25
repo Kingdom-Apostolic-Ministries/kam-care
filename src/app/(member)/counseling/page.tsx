@@ -17,7 +17,7 @@ export default async function Counseling() {
       />
       <form action={submitCounseling}>
         <label className="block">
-          <span className="mb-3 block text-[17px] font-semibold">What would you like help with? (optional)</span>
+          <span className="mb-3 block text-lg font-semibold">What would you like help with? (optional)</span>
           <textarea name="body" rows={4} maxLength={2000} className={textareaClass} />
         </label>
         <CrisisCard className="mt-6" />

@@ -55,7 +55,7 @@ export function CampusSelect({ value, campuses }: { value: string; campuses: { i
           name="campus"
           defaultValue={value}
           onChange={() => ref.current?.requestSubmit()}
-          className="mt-1 block rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink"
+          className="mt-1 block rounded-lg border border-field bg-white px-3 py-2 text-base text-ink lg:text-sm"
         >
           <option value="">All campuses</option>
           {campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -95,7 +95,7 @@ export function OwnerSelect({ caseId, value, teams }: { caseId: string; value: s
         value={selected}
         disabled={pending}
         onChange={(e) => change(e.target.value)}
-        className="mt-0.5 block w-full min-h-11 rounded-lg border border-line bg-white px-2 py-1.5 text-sm lg:min-h-9 text-ink"
+        className="mt-0.5 block w-full min-h-11 rounded-lg border border-field bg-white px-2 py-1.5 text-base text-ink lg:min-h-9 lg:text-sm"
       >
         {!selected && <option value="" disabled>Unassigned</option>}
         {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -277,7 +277,7 @@ export function QuerySelect({ name, label, value, options, className }: { name: 
   return (
     <label className={cx('min-w-0 flex-col gap-1 text-sm text-ink-muted md:flex-row md:items-center md:gap-2', className ?? 'flex')}>
       {label}
-      <select value={value} onChange={(e) => change(e.target.value)} className="min-h-11 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-sm text-ink md:min-h-0 md:w-auto">
+      <select value={value} onChange={(e) => change(e.target.value)} className="min-h-11 w-full rounded-lg border border-field bg-white px-2 py-1.5 text-base text-ink md:min-h-0 md:w-auto lg:text-sm">
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>

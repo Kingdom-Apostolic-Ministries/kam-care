@@ -116,7 +116,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
   if (result?.ok) {
     return (
       <Card className="p-5">
-        <h2 className="font-serif text-xl font-semibold">Import finished</h2>
+        <h2 className="text-lg font-semibold">Import finished</h2>
         <p className="mt-1 text-sm text-ink-muted">
           {result.created} added · {result.updated} already in KAM Care ({overwrite ? 'updated from the sheet' : 'blanks filled in'}) · {result.skipped} skipped. Nobody was emailed.
         </p>
@@ -134,7 +134,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-serif text-xl font-semibold">1. Choose a spreadsheet</h2>
+            <h2 className="text-lg font-semibold">1. Choose a spreadsheet</h2>
             <p className="mt-1 text-sm text-ink-muted">
               Excel (.xlsx) or CSV with a header row. Columns used: Name, Role, Campus, Email Address, Phone Number, Verification, Notes, and an optional Groups column (separate several with ;). Other columns are ignored.
             </p>
@@ -158,7 +158,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
       {parsed && !parsed.error && (
         <>
           <Card className="p-5">
-            <h2 className="font-serif text-xl font-semibold">2. What this sheet is</h2>
+            <h2 className="text-lg font-semibold">2. What this sheet is</h2>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <Field label="KAM Care access for everyone on this sheet" hint={ACCESS.find((a) => a.value === access)?.hint}>
                 <select value={access} onChange={(e) => setAccess(e.target.value as typeof access)} className={inputClass}>
@@ -172,12 +172,12 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
               </Field>
               {access !== 'member' && (
                 <label className="flex items-start gap-2 text-sm md:col-span-2">
-                  <input type="checkbox" checked={addToCareTeams} onChange={(e) => setAddToCareTeams(e.target.checked)} className="mt-0.5" />
+                  <input type="checkbox" checked={addToCareTeams} onChange={(e) => setAddToCareTeams(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-navy-800" />
                   <span>Also list each person on <b>Care teams</b> so care tasks can be assigned to them (Role column becomes their role line).</span>
                 </label>
               )}
               <label className="flex items-start gap-2 text-sm md:col-span-2">
-                <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="mt-0.5" />
+                <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-navy-800" />
                 <span>
                   <b>Overwrite existing details with the sheet’s</b> (phone, campus, title) for people already in KAM Care. Blank cells never erase anything.
                   For people linked to OneChurch, the nightly sync puts OneChurch’s details back, so correct those in OneChurch too.
@@ -192,7 +192,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
           <Card className="overflow-x-auto">
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
               <div>
-                <h2 className="font-serif text-xl font-semibold">3. Check and import</h2>
+                <h2 className="text-lg font-semibold">3. Check and import</h2>
                 <p className="text-sm text-ink-muted">
                   {ready.length} ready{flagged ? ` · ${flagged} worth a look` : ''}{parsed.rows.length - ready.length ? ` · ${parsed.rows.length - ready.length} will be skipped` : ''}
                   {edited.size ? ` · ${edited.size} edited` : ''}{removed ? ` · ${removed} removed` : ''}
@@ -201,7 +201,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-1.5 text-sm">
-                  <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} />
+                  <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} className="size-5 accent-navy-800" />
                   Only rows to check
                 </label>
                 <Button variant="secondary" onClick={reset}>Start over</Button>
@@ -210,7 +210,7 @@ export function ImportClient({ isPastor }: { isPastor: boolean }) {
             </div>
             {result?.error && <p className="mx-5 mb-3 rounded-lg bg-urgent-bg px-3 py-2 text-sm text-urgent" role="alert">{result.error}</p>}
             <table className="w-full min-w-[820px] text-sm">
-              <thead className="bg-canvas text-left text-[11px] tracking-wide text-ink-muted uppercase">
+              <thead className="bg-canvas text-left text-xs tracking-wide text-ink-muted uppercase">
                 <tr>
                   <th className="px-5 py-2.5 font-semibold">Row</th>
                   <th className="px-3 py-2.5 font-semibold">Name</th>

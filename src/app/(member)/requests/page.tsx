@@ -11,7 +11,7 @@ const TONES = {
   warn: 'bg-high-bg text-high',
   ok: 'bg-ok-bg text-ok',
   navy: 'bg-navy-100 text-navy-900',
-  neutral: 'bg-[#eef0f3] text-ink-muted',
+  neutral: 'bg-track text-ink-muted',
 }
 
 const SENT: Record<string, string> = {
@@ -30,31 +30,31 @@ export default async function Requests({ searchParams }: { searchParams: Promise
 
   return (
     <div className="px-5 pt-10 lg:px-8">
-      <h1 className="mb-6 font-serif text-[2rem] font-semibold">My requests</h1>
+      <h1 className="mb-6 font-serif text-3xl font-semibold">My requests</h1>
       {sent && SENT[sent] && (
-        <p className="mb-5 rounded-xl bg-ok-bg px-5 py-4 text-[17px] text-ok" role="status">{SENT[sent]}</p>
+        <p className="mb-5 rounded-xl bg-ok-bg px-5 py-4 text-lg text-ok" role="status">{SENT[sent]}</p>
       )}
       {support && <CrisisCard className="mb-5" title="You don't have to wait for our call">A pastor will see what you wrote. If you or someone else isn&apos;t safe, please reach someone now.</CrisisCard>}
       {!cards.length && (
-        <p className="rounded-2xl border border-[#e5e2dc] bg-white p-6 text-[17px] text-ink-muted">
+        <p className="rounded-xl border border-line bg-white p-6 text-lg text-ink-muted">
           Nothing here yet. When you send a prayer request, ask for help or share a life moment, you can follow it here.
         </p>
       )}
       <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
         {cards.map((c) => (
-          <article key={c.id} className="rounded-2xl border border-[#e5e2dc] bg-white p-6">
+          <article key={c.id} className="rounded-xl border border-line bg-white p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-semibold">{c.title}</h2>
-                <p className="mt-0.5 text-[16px] text-ink-muted">{c.sub}</p>
+                <p className="mt-0.5 text-base text-ink-muted">{c.sub}</p>
               </div>
-              <span className={clsx('shrink-0 rounded-full px-3 py-1 text-[15px] font-semibold', TONES[c.status.tone])}>{c.status.label}</span>
+              <span className={clsx('shrink-0 rounded-full px-3 py-1 text-base font-semibold', TONES[c.status.tone])}>{c.status.label}</span>
             </div>
             <ol className="mt-4 space-y-2.5">
               {c.steps.map((s, i) => (
-                <li key={i} className={clsx('flex items-center gap-3 text-[17px]', !s.done && 'text-ink-muted')}>
+                <li key={i} className={clsx('flex items-center gap-3 text-lg', !s.done && 'text-ink-muted')}>
                   <span
-                    className={clsx('size-5 shrink-0 rounded-full', s.done ? 'bg-navy-800' : 'border-2 border-[#c9ccd6] bg-white')}
+                    className={clsx('size-5 shrink-0 rounded-full', s.done ? 'bg-navy-800' : 'border-2 border-field bg-white')}
                     aria-hidden
                   />
                   <span>
@@ -68,7 +68,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
         ))}
 
         {rating && (
-          <section className="rounded-2xl bg-navy-900 p-6 text-white">
+          <section className="rounded-xl bg-navy-900 p-6 text-white">
             <h2 className="text-xl font-semibold">How did {rating.who}&apos;s {rating.what} go?</h2>
             <form action={rateTouch} className="mt-4 grid grid-cols-5 gap-2.5">
               <input type="hidden" name="touch_id" value={rating.touchId} />
@@ -84,7 +84,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
                 </button>
               ))}
             </form>
-            <p className="mt-4 text-[16px] text-white/75">Your rating helps us care better. Only the pastoral team sees it.</p>
+            <p className="mt-4 text-base text-white/75">Your rating helps us care better. Only the pastoral team sees it.</p>
           </section>
         )}
       </div>

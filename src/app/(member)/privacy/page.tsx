@@ -29,25 +29,25 @@ export default async function Privacy() {
     <div className="px-5 pt-8 lg:px-8">
       <BackHeader title="How we care for you" sub="You choose what your care team can see and how they reach you. Change these anytime." />
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
-      <div className="overflow-hidden rounded-2xl border border-[#e5e2dc] bg-white">
+      <div className="overflow-hidden rounded-xl border border-line bg-white">
         {ROWS.map((r) => (
           <ConsentToggle key={r.field} {...r} initial={c ? Boolean(c[r.field]) : defaults[r.field]} />
         ))}
       </div>
 
-      <section className="mt-6 rounded-2xl bg-navy-100 p-6 lg:mt-0">
+      <section className="mt-6 rounded-xl bg-navy-100 p-6 lg:mt-0">
         <h2 className="text-xl font-semibold">How your care team notices when life changes</h2>
-        <p className="mt-2 text-[17px]">So no one in the KAM family goes unseen, KAM Care lets your care team know when:</p>
-        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[17px]">
+        <p className="mt-2 text-lg">So no one in the KAM family goes unseen, KAM Care lets your care team know when:</p>
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-lg">
           <li>Your household changes in your church record, like a new baby or a loss</li>
           <li>You come on Sundays less often than usual (only if attendance is on above)</li>
           <li>Our texts or emails stop reaching you</li>
           <li>A care leader sees something you shared, like a new job or a hospital stay</li>
         </ul>
-        <p className="mt-3 text-[17px]">
+        <p className="mt-3 text-lg">
           We never read your private messages or log in to your social media. A person always decides how to reach out.
         </p>
-        <Link href="/moment" className="mt-5 block w-full rounded-xl border border-navy-700/30 bg-white py-3 text-center text-[17px] font-semibold text-navy-800 hover:bg-canvas">
+        <Link href="/moment" className="mt-5 block w-full rounded-xl border border-navy-700/30 bg-white py-3 text-center text-lg font-semibold text-navy-800 hover:bg-canvas">
           Tell us about a life moment
         </Link>
       </section>
