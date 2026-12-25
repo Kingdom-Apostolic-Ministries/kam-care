@@ -65,6 +65,10 @@ export function needType(c: { why_flagged: string; moment_type: string | null })
 }
 
 /** Share of needs closed within 72 hours, leaving out ones too new to judge. */
+/** Had its full 72 hours (or closed sooner) and didn't make it. The misses behind rate72. */
+export const missed72 = (c: { opened_at: string; closed_at: string | null }, now = Date.now()) =>
+  (!!c.closed_at || now - Date.parse(c.opened_at) > H72) && !closedIn72(c)
+
 export function rate72(cs: { opened_at: string; closed_at: string | null }[], now = Date.now()) {
   const eligible = cs.filter((c) => c.closed_at || now - Date.parse(c.opened_at) > H72)
   return eligible.length ? eligible.filter(closedIn72).length / eligible.length : null

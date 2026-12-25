@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import Link from 'next/link'
 import { Lock } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Urgency } from '@/lib/types'
@@ -34,14 +35,17 @@ export function PageTitle({ eyebrow, title, subtitle, right }: { eyebrow?: React
   )
 }
 
-export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'good' | 'bad' }) {
-  return (
-    <Card className="p-4">
+/** A headline number. With `href`, the whole card opens the list behind it. */
+export function Stat({ label, value, sub, tone, href }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'good' | 'bad'; href?: string }) {
+  const card = (
+    <Card className={clsx('p-4', href && 'h-full group-hover:border-navy-700')}>
       <p className="text-sm text-ink-muted">{label}</p>
       <p className="mt-2 font-serif text-3xl font-semibold text-ink">{value}</p>
       {sub && <p className={clsx('mt-1 text-xs', tone === 'good' ? 'text-ok' : tone === 'bad' ? 'text-urgent' : 'text-ink-muted')}>{sub}</p>}
+      {href && <p className="mt-2 text-sm font-semibold text-navy-800 group-hover:underline">See who →</p>}
     </Card>
   )
+  return href ? <Link href={href} className="group block rounded-xl">{card}</Link> : card
 }
 
 const urgencyStyles: Record<Urgency, string> = {
