@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
-import type { Channel } from '@/lib/types'
+import { CAMPUS_LABELS, type Channel } from '@/lib/types'
 import { addDays, todayISO } from '@/lib/dates'
 
 /**
@@ -45,6 +45,7 @@ const closedIn72 = (c: { opened_at: string; closed_at: string | null }) =>
 export const NEED_TYPES = [
   'Missed attendance', 'Low check-in', 'Sickness & hospital', 'Practical help',
   'Celebrations', 'Bereavement', 'Shut-in visits', 'Giving pattern change',
+  'Prayer requests', 'Pastor & counseling', 'New guests',
 ] as const
 type NeedType = (typeof NEED_TYPES)[number]
 
@@ -52,6 +53,11 @@ const CELEBRATIONS = new Set(['birth', 'wedding', 'promotion', 'award', 'anniver
 
 export function needType(c: { why_flagged: string; moment_type: string | null }): NeedType | null {
   const w = c.why_flagged.toLowerCase()
+  // These start with fixed wording and then quote the person, so sort them before looking for keywords.
+  // Safety concerns are counted here, not on their own line: one of them at a small campus could point to a person.
+  if (/^safety concern|^asked (to talk to a pastor|for confidential counseling)|asked for a pastor while/.test(w)) return 'Pastor & counseling'
+  if (/^prayer request/.test(w) && c.moment_type !== 'bereavement' && c.moment_type !== 'sickness') return 'Prayer requests'
+  if (/guest/.test(w)) return 'New guests'
   if (c.moment_type === 'bereavement' || /bereave|passed/.test(w)) return 'Bereavement'
   if (/giving/.test(w)) return 'Giving pattern change'
   if (c.moment_type === 'shut_in' || /shut-in/.test(w)) return 'Shut-in visits'
@@ -64,11 +70,11 @@ export function needType(c: { why_flagged: string; moment_type: string | null })
   return null
 }
 
-/** Share of needs closed within 72 hours, leaving out ones too new to judge. */
 /** Had its full 72 hours (or closed sooner) and didn't make it. The misses behind rate72. */
 export const missed72 = (c: { opened_at: string; closed_at: string | null }, now = Date.now()) =>
   (!!c.closed_at || now - Date.parse(c.opened_at) > H72) && !closedIn72(c)
 
+/** Share of needs closed within 72 hours, leaving out ones too new to judge. */
 export function rate72(cs: { opened_at: string; closed_at: string | null }[], now = Date.now()) {
   const eligible = cs.filter((c) => c.closed_at || now - Date.parse(c.opened_at) > H72)
   return eligible.length ? eligible.filter(closedIn72).length / eligible.length : null
@@ -78,7 +84,21 @@ export function parseRange(raw: string | undefined): Range {
   return raw === '30' || raw === '365' ? raw : '90'
 }
 
-export async function loadInsights(db: Db, range: Range) {
+export const parseCampus = (raw: string | undefined) => (raw && raw in CAMPUS_LABELS ? raw : null)
+
+/** Everyone counted on the dashboard, with their campus. */
+export const loadMembers = (db: Db) =>
+  all((f, t) => db.from('people').select('id, campus_id').eq('archived', false).eq('deceased', false).eq('is_guest', false).order('id').range(f, t))
+
+/** Smallest group worth comparing or calling out. Below this, one person swings the number. */
+export const MIN_SAMPLE = 5
+/** How long a lapsed member has to come back, and the window for a bereaved family's 90-day call. */
+const RETURN_DAYS = 60
+const GRIEF_FROM = 75
+const GRIEF_TO = 120
+
+/** Everything on the Insights overview, for one campus or all. The campus table always covers every campus. */
+export async function loadInsights(db: Db, range: Range, campus: string | null = null) {
   const days = Number(range)
   const now = Date.now()
   const today = todayISO()
@@ -87,81 +107,87 @@ export async function loadInsights(db: Db, range: Range) {
   const sixMonthsAgo = new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1).toISOString()
   const caseFrom = [priorStart, sixMonthsAgo, new Date(now - 455 * 86_400_000).toISOString()].sort()[0]
 
-  const [cases, touches, people, consents, teams, openTasks, checkins, ratings, practical, attendance] = await Promise.all([
-    all((f, t) => db.from('care_cases').select('id, person_id, status, opened_at, first_touch_at, closed_at, why_flagged, moment_type, owner_team_id').gte('opened_at', caseFrom).range(f, t)),
-    all((f, t) => db.from('touches').select('person_id, channel, outcome, occurred_at').gte('occurred_at', priorStart).range(f, t)),
-    all((f, t) => db.from('people').select('id, campus_id').eq('archived', false).eq('deceased', false).eq('is_guest', false).range(f, t)),
-    all((f, t) => db.from('consents').select('person_id, weekly_checkin').range(f, t)),
-    db.from('care_teams').select('id, name, kind, campus_id').eq('active', true).then((r) => r.data ?? []),
-    all((f, t) => db.from('tasks').select('assignee_team_id, due_on, status').in('status', ['scheduled', 'due']).range(f, t)),
-    all((f, t) => db.from('checkins').select('person_id, score, created_at').gte('created_at', new Date(Math.min(Date.parse(priorStart), now - 28 * 86_400_000)).toISOString()).order('created_at').range(f, t)),
-    all((f, t) => db.from('care_ratings').select('rating, created_at').range(f, t)),
-    all((f, t) => db.from('care_requests').select('person_id, status, created_at').eq('kind', 'practical').in('status', ['approved', 'closed']).gte('created_at', start).range(f, t)),
-    all((f, t) => db.from('attendance').select('person_id, meeting_date').gte('meeting_date', addDays(today, -(days + 60))).range(f, t)),
+  const [allCases, allTouches, people, consents, checkins, allRatings, allPractical, attendance] = await Promise.all([
+    all((f, t) => db.from('care_cases').select('id, person_id, status, opened_at, first_touch_at, closed_at, why_flagged, moment_type').gte('opened_at', caseFrom).order('id').range(f, t)),
+    all((f, t) => db.from('touches').select('person_id, channel, outcome, occurred_at').gte('occurred_at', priorStart).order('id').range(f, t)),
+    loadMembers(db),
+    all((f, t) => db.from('consents').select('person_id, weekly_checkin').order('person_id').range(f, t)),
+    all((f, t) => db.from('checkins').select('person_id, score, created_at').gte('created_at', new Date(Math.min(Date.parse(priorStart), now - 28 * 86_400_000)).toISOString()).order('created_at').order('id').range(f, t)),
+    all((f, t) => db.from('care_ratings').select('person_id, rating, created_at').order('id').range(f, t)),
+    all((f, t) => db.from('care_requests').select('person_id, status, created_at').eq('kind', 'practical').in('status', ['approved', 'closed']).gte('created_at', start).order('id').range(f, t)),
+    all((f, t) => db.from('attendance').select('person_id, meeting_date').gte('meeting_date', addDays(today, -(days + RETURN_DAYS))).order('id').range(f, t)),
   ])
 
   const inRange = (ts: string) => ts >= start
   const inPrior = (ts: string) => ts >= priorStart && ts < start
   const campusOf = new Map(people.map((p) => [p.id, p.campus_id]))
 
+  const here = (personId: string) => !campus || campusOf.get(personId) === campus
+  const cases = allCases.filter((c) => here(c.person_id))
+  const touches = allTouches.filter((t) => here(t.person_id))
+  const members = people.filter((p) => here(p.id))
+
   // ── KPIs ──
   const touchesNow = touches.filter((t) => inRange(t.occurred_at))
-  const touchesPrior = touches.filter((t) => inPrior(t.occurred_at))
   const casesNow = cases.filter((c) => inRange(c.opened_at))
   const casesPrior = cases.filter((c) => inPrior(c.opened_at))
-  const ftNow = median(casesNow.map(hoursToFirstTouch).filter((x): x is number => x !== null))
-  const ftPrior = median(casesPrior.map(hoursToFirstTouch).filter((x): x is number => x !== null))
+  // Only compare with the period before if care was being recorded for nearly all of it.
+  const recordedSince = allCases.filter((c) => inPrior(c.opened_at)).map((c) => c.opened_at).sort()[0]
+  const comparable = !!recordedSince && Date.parse(recordedSince) - Date.parse(priorStart) <= days * 0.2 * 86_400_000 && casesPrior.length >= MIN_SAMPLE
+  const firstTouchOf = (cs: typeof cases) => median(cs.map(hoursToFirstTouch).filter((x): x is number => x !== null))
+  const ftNow = firstTouchOf(casesNow)
+  const ftPrior = comparable ? firstTouchOf(casesPrior) : null
   const c72Now = rate72(casesNow)
-  const c72Prior = rate72(casesPrior)
-  const overdue = openTasks.filter((t) => t.due_on < today)
-  const reached = new Set(touchesNow.map((t) => t.person_id)).size
+  const c72Prior = comparable ? rate72(casesPrior) : null
+  const memberIds = new Set(members.map((m) => m.id))
+  const contacted = new Set(touchesNow.map((t) => t.person_id).filter((id) => memberIds.has(id)))
+  const responded = new Set(touchesNow.filter((t) => t.outcome === 'reached').map((t) => t.person_id).filter((id) => memberIds.has(id)))
 
   const kpis = {
-    touches: touchesNow.length,
-    touchesChange: touchesPrior.length ? (touchesNow.length - touchesPrior.length) / touchesPrior.length : null,
-    reached,
-    reachedShare: people.length ? reached / people.length : null,
+    needs: casesNow.length,
+    needsPrior: comparable ? casesPrior.length : null,
+    contacted: contacted.size,
+    contactedShare: members.length ? contacted.size / members.length : null,
+    responded: responded.size,
     firstTouch: ftNow,
     firstTouchDelta: ftNow !== null && ftPrior !== null ? ftNow - ftPrior : null,
     closed72: c72Now,
     closed72Delta: c72Now !== null && c72Prior !== null ? c72Now - c72Prior : null,
-    overdue: overdue.length,
-    overdueThisWeek: overdue.filter((t) => t.due_on >= addDays(today, -7)).length,
   }
 
   // ── Monthly chart (last 6 months) ──
-  const months: { key: string; label: string; flagged: number; met: number }[] = []
+  const months: { key: string; label: string; flagged: number; met: number; pending: number }[] = []
   for (let i = 5; i >= 0; i--) {
     const d = new Date(new Date().getFullYear(), new Date().getMonth() - i, 1)
-    months.push({ key: d.toISOString().slice(0, 7), label: d.toLocaleDateString('en-US', { month: 'short' }), flagged: 0, met: 0 })
+    months.push({ key: d.toISOString().slice(0, 7), label: d.toLocaleDateString('en-US', { month: 'short' }), flagged: 0, met: 0, pending: 0 })
   }
   for (const c of cases) {
     const m = months.find((x) => x.key === c.opened_at.slice(0, 7))
     if (!m) continue
     m.flagged++
     if (closedIn72(c)) m.met++
+    else if (!missed72(c, now)) m.pending++
   }
 
-  // ── Needs by type ──
-  const needs = new Map<NeedType, number>(NEED_TYPES.map((n) => [n, 0]))
-  for (const c of casesNow) {
-    const n = needType(c)
-    if (n) needs.set(n, needs.get(n)! + 1)
-  }
+  // ── Needs by type, most common first ──
+  const byType = new Map<string, number>()
+  for (const c of casesNow) { const n = needType(c) ?? 'Other'; byType.set(n, (byType.get(n) ?? 0) + 1) }
+  const needs = [...byType.entries()].sort((a, b) => Number(a[0] === 'Other') - Number(b[0] === 'Other') || b[1] - a[1] || a[0].localeCompare(b[0]))
 
   // ── Campus scorecard ──
   const optedIn = new Set(consents.filter((c) => c.weekly_checkin).map((c) => c.person_id))
   const recentCheckins = checkins.filter((c) => Date.parse(c.created_at) >= now - 28 * 86_400_000)
-  const campusIds = ['indianapolis', 'detroit', 'atlanta', 'global']
-  const scorecard = campusIds.map((id) => {
-    const members = people.filter((p) => p.campus_id === id)
-    const cs = casesNow.filter((c) => campusOf.get(c.person_id) === id)
+  const casesEverywhere = allCases.filter((c) => inRange(c.opened_at))
+  const scorecard = Object.keys(CAMPUS_LABELS).map((id) => {
+    const mine = people.filter((p) => p.campus_id === id)
+    const cs = casesEverywhere.filter((c) => campusOf.get(c.person_id) === id)
     const scores = recentCheckins.filter((c) => campusOf.get(c.person_id) === id).map((c) => c.score)
     return {
       id,
-      members: members.length,
-      optedIn: members.length ? members.filter((m) => optedIn.has(m.id)).length / members.length : null,
-      openNeeds: cases.filter((c) => c.status === 'open' && campusOf.get(c.person_id) === id).length,
+      members: mine.length,
+      optedIn: mine.length ? mine.filter((m) => optedIn.has(m.id)).length / mine.length : null,
+      flagged: cs.length,
+      openNeeds: allCases.filter((c) => c.status === 'open' && campusOf.get(c.person_id) === id).length,
       firstTouch: median(cs.map(hoursToFirstTouch).filter((x): x is number => x !== null)),
       closed72: rate72(cs),
       pulse: scores.length ? Math.round(((scores.reduce((a, b) => a + b, 0) / scores.length - 1) / 4) * 100) : null,
@@ -173,61 +199,30 @@ export async function loadInsights(db: Db, range: Range) {
   const channelRates = channels.map((ch) => {
     const ts = touchesNow.filter((t) => t.channel === ch)
     return { channel: ch, total: ts.length, rate: ts.length ? ts.filter((t) => t.outcome === 'reached').length / ts.length : null }
-  })
-
-  // ── Suggestions ──
-  const worst = scorecard.filter((s) => s.firstTouch !== null).sort((a, b) => b.firstTouch! - a.firstTouch!)[0]
-  let capacity: { headline: string; body: string } | null = null
-  if (worst) {
-    const campusTeams = teams.filter((t) => t.campus_id === worst.id).map((t) => t.id)
-    const loads = campusTeams.map((id) => openTasks.filter((t) => t.assignee_team_id === id).length).sort((a, b) => b - a)
-    const total = loads.reduce((a, b) => a + b, 0)
-    const top2 = total ? (loads[0] ?? 0) + (loads[1] ?? 0) : 0
-    const name = worst.id[0].toUpperCase() + worst.id.slice(1)
-    const over = worst.firstTouch! > FIRST_TOUCH_GOAL_H
-    capacity = {
-      headline: over
-        ? `${name} first touch is ${fmtHours(worst.firstTouch)}, against a ${FIRST_TOUCH_GOAL_H}-hour goal.`
-        : `Every campus is under the ${FIRST_TOUCH_GOAL_H}-hour first-touch goal.`,
-      body: over
-        ? total
-          ? `Two leaders carry ${Math.round((top2 / total) * 100)}% of ${name}'s open tasks. Adding trained leaders there would bring first touch down.`
-          : `${name} has no care teams with open tasks. Assign leaders for ${name}.`
-        : `Slowest is ${name} at ${fmtHours(worst.firstTouch)}. Keep an eye on leaders near their weekly limit.`,
-    }
-  }
-
-  const bereaved = cases.filter((c) => c.moment_type === 'bereavement' && now - Date.parse(c.opened_at) > 90 * 86_400_000 && now - Date.parse(c.opened_at) < 455 * 86_400_000)
-  const got90 = bereaved.filter((c) => {
-    const lo = Date.parse(c.opened_at) + 75 * 86_400_000
-    const hi = Date.parse(c.opened_at) + 120 * 86_400_000
-    return touches.some((t) => t.person_id === c.person_id && Date.parse(t.occurred_at) >= lo && Date.parse(t.occurred_at) <= hi)
-  }).length
-  const followThrough = bereaved.length
-    ? {
-        headline: got90 / bereaved.length < 0.8 ? 'Grief follow-ups drop off after 30 days.' : 'Grief follow-ups are holding past 90 days.',
-        body: `${got90} of ${bereaved.length} bereaved ${bereaved.length === 1 ? 'family' : 'families'} got a 90-day call. ${got90 / bereaved.length < 0.8 ? 'Make sure the Funerals ministry works its 90- and 365-day tasks.' : 'Keep the 365-day call on the calendar.'}`,
-      }
-    : { headline: 'No grief follow-ups to measure yet.', body: 'Once bereaved families pass 90 days, this shows how many got their 90-day call.' }
-
-  const text = channelRates.find((c) => c.channel === 'text')!
-  const email = channelRates.find((c) => c.channel === 'email')!
-  const channel = text.rate !== null && email.rate !== null
-    ? {
-        headline: `Email gets ${pct(email.rate)} response; text gets ${pct(text.rate)}.`,
-        body: text.rate >= email.rate ? 'Use text first for urgent care. Keep email for celebrations and updates.' : 'Email is out-performing text here; check text numbers are up to date.',
-      }
-    : { headline: 'Not enough outreach yet to compare channels.', body: 'Log touches with an outcome to see which channels reach people.' }
+  }).filter((c) => c.total).sort((a, b) => b.rate! - a.rate!)
 
   // ── Outcomes ──
   const attByPerson = new Map<string, string[]>()
   for (const a of attendance) attByPerson.set(a.person_id, [...(attByPerson.get(a.person_id) ?? []), a.meeting_date])
-  const lapsed = casesNow.filter((c) => needType(c) === 'Missed attendance' && c.first_touch_at)
+  // Only members first contacted at least 60 days ago, so everyone counted has had the full time to return.
+  const daysAgo = (ts: string) => (now - Date.parse(ts)) / 86_400_000
+  const lapsed = cases.filter((c) => needType(c) === 'Missed attendance' && c.first_touch_at && daysAgo(c.first_touch_at) >= RETURN_DAYS && daysAgo(c.first_touch_at) < days + RETURN_DAYS)
   const returned = lapsed.filter((c) => {
     const from = c.first_touch_at!.slice(0, 10)
-    const to = addDays(from, 60)
+    const to = addDays(from, RETURN_DAYS)
     return (attByPerson.get(c.person_id) ?? []).some((d) => d > from && d <= to)
   }).length
+
+  // Grief: families whose 90-day window has fully passed. Their calls are read separately, because they
+  // go back further than the period on screen.
+  const bereaved = cases.filter((c) => c.moment_type === 'bereavement' && daysAgo(c.opened_at) > GRIEF_TO && daysAgo(c.opened_at) < 455)
+  const griefIds = [...new Set(bereaved.map((c) => c.person_id))]
+  const griefTouches = (await Promise.all(Array.from({ length: Math.ceil(griefIds.length / 100) }, (_, i) =>
+    all((f, t) => db.from('touches').select('person_id, occurred_at').in('person_id', griefIds.slice(i * 100, (i + 1) * 100)).gte('occurred_at', caseFrom).order('id').range(f, t))))).flat()
+  const griefCalled = bereaved.filter((c) => griefTouches.some((t) => {
+    const after = (Date.parse(t.occurred_at) - Date.parse(c.opened_at)) / 86_400_000
+    return t.person_id === c.person_id && after >= GRIEF_FROM && after <= GRIEF_TO
+  })).length
 
   const ciByPerson = new Map<string, { score: number; at: number }[]>()
   for (const c of checkins) ciByPerson.set(c.person_id, [...(ciByPerson.get(c.person_id) ?? []), { score: c.score, at: Date.parse(c.created_at) }])
@@ -240,15 +235,16 @@ export async function loadInsights(db: Db, range: Range) {
     const after = list.find((c) => c.at > at && c.at <= at + 14 * 86_400_000)
     if (before && after) lifts.push((after.score - before.score) * 25)
   }
-  const ratingsNow = ratings.filter((r) => inRange(r.created_at))
+  const ratings = allRatings.filter((r) => inRange(r.created_at) && here(r.person_id))
   const outcomes = {
-    lapsedBack: lapsed.length ? returned / lapsed.length : null,
-    families: new Set(practical.map((p) => p.person_id)).size,
-    lift: lifts.length ? lifts.reduce((a, b) => a + b, 0) / lifts.length : null,
-    rating: ratingsNow.length ? ratingsNow.reduce((a, r) => a + r.rating, 0) / ratingsNow.length : null,
+    lapsed: { back: returned, of: lapsed.length },
+    grief: { called: griefCalled, of: bereaved.length },
+    helped: new Set(allPractical.filter((p) => here(p.person_id)).map((p) => p.person_id)).size,
+    lift: { points: lifts.length ? lifts.reduce((a, b) => a + b, 0) / lifts.length : null, of: lifts.length },
+    rating: { average: ratings.length ? ratings.reduce((a, r) => a + r.rating, 0) / ratings.length : null, of: ratings.length },
   }
 
-  return { kpis, months, needs: [...needs.entries()], scorecard, channelRates, suggestions: { capacity, followThrough, channel }, outcomes, goalHours: FIRST_TOUCH_GOAL_H }
+  return { kpis, months, needs, scorecard, channelRates, outcomes, campusOf }
 }
 
 export function pct(x: number | null | undefined, digits = 0) {

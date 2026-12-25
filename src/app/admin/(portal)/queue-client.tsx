@@ -45,10 +45,11 @@ export function RunOutreachButton() {
   )
 }
 
-export function CampusSelect({ value, campuses }: { value: string; campuses: { id: string; name: string }[] }) {
+export function CampusSelect({ value, campuses, range }: { value: string; campuses: { id: string; name: string }[]; range?: string }) {
   const ref = useRef<HTMLFormElement>(null)
   return (
     <form ref={ref} method="get">
+      {range && <input type="hidden" name="range" value={range} />}
       <label className="block text-xs text-ink-muted">
         Campus
         <select

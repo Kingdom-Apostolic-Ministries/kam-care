@@ -36,7 +36,7 @@ export default async function ThisWeekPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="mx-auto max-w-6xl">
-      <InsightsHeader tab="week" range={parseRange(sp.range)} subtitle="This week at a glance" right={<CampusSelect value={campus ?? ''} campuses={campuses ?? []} />} />
+      <InsightsHeader tab="week" range={parseRange(sp.range)} subtitle="This week at a glance" right={<CampusSelect value={campus ?? ''} campuses={campuses ?? []} range={parseRange(sp.range)} />} campus={campus} />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         <Stat label="Members needing care" value={kpis.membersNeedingCare} sub={`${kpis.newThisWeek} new in the last 7 days`} />

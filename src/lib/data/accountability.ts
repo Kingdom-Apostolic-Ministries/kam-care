@@ -13,7 +13,7 @@ export const ON_TIME_FLOOR = 0.7
 export const MIN_TASKS = 3
 
 type TaskRow = {
-  id: string; case_id: string | null; assignee_team_id: string | null; due_on: string; status: string
+  id: string; person_id: string; case_id: string | null; assignee_team_id: string | null; due_on: string; status: string
   outcome: string | null; completed_at: string | null; escalated_at: string | null
 }
 
@@ -61,13 +61,13 @@ export async function loadAccountability(db: Db, range: Range) {
 
   const [teamsRes, tasks, touches, cases, openCases] = await Promise.all([
     db.from('care_teams').select('id, name, subtitle, kind, person_id, campus_id, serves_youth').eq('active', true).order('name'),
-    all<TaskRow>((f, t) => db.from('tasks').select('id, case_id, assignee_team_id, due_on, status, outcome, completed_at, escalated_at')
+    all<TaskRow>((f, t) => db.from('tasks').select('id, person_id, case_id, assignee_team_id, due_on, status, outcome, completed_at, escalated_at')
       .neq('status', 'cancelled').or(`due_on.gte.${priorFrom},status.in.(scheduled,due)`).order('id').range(f, t)),
     // Only outreach logged from the leader page carries a team, so this is what leaders logged themselves.
     // Reaches back past the period because a task can be finished well before it is due.
     all((f, t) => db.from('touches').select('task_id, by_team_id, occurred_at').not('by_team_id', 'is', null).gte('occurred_at', ts(2 * days + 60)).order('id').range(f, t)),
-    all((f, t) => db.from('care_cases').select('id, opened_at, first_touch_at, closed_at, owner_team_id').gte('opened_at', ts(2 * days)).order('id').range(f, t)),
-    all((f, t) => db.from('care_cases').select('id, opened_at, first_touch_at, snoozed_until').eq('status', 'open').order('id').range(f, t)),
+    all((f, t) => db.from('care_cases').select('id, person_id, opened_at, first_touch_at, closed_at, owner_team_id').gte('opened_at', ts(2 * days)).order('id').range(f, t)),
+    all((f, t) => db.from('care_cases').select('id, person_id, opened_at, first_touch_at, snoozed_until').eq('status', 'open').order('id').range(f, t)),
   ])
   if (teamsRes.error) throw teamsRes.error
   const teams = teamsRes.data
@@ -141,7 +141,7 @@ export async function loadAccountability(db: Db, range: Range) {
     late: periodTasks.filter((t) => judged(t, today) && !doneOnTime(t)),
     'not-logged': periodDone.filter((t) => !loggedTasks.has(t.id)),
   }
-  const needLists: Record<NeedView, { id: string }[]> = {
+  const needLists: Record<NeedView, { id: string; person_id: string }[]> = {
     'no-first-touch': active.filter((c) => !c.first_touch_at && isTouchable(c)),
     'no-next-step': active.filter((c) => !withOpenTask.has(c.id)),
     'no-leader': periodCases.filter((c) => !hasLeader(c)),
