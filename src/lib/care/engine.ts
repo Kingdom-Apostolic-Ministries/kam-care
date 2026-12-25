@@ -623,11 +623,13 @@ export async function scheduleMilestones(db: Db) {
   return added
 }
 
-/** Moves scheduled tasks to due when their day arrives, and tells the leader. */
+/**
+ * Moves scheduled tasks to due when their day arrives. No alert here: this runs just after midnight,
+ * and the morning email lists the task under "Due today" at the chosen hour.
+ */
 export async function promoteDueTasks(db: Db) {
   const today = todayISO()
   const { data } = await db.from('tasks').update({ status: 'due' }).eq('status', 'scheduled').lte('due_on', today).select('id')
-  await Promise.all((data ?? []).map((t) => notifyTaskAssigned(db, t.id)))
   return data?.length ?? 0
 }
 

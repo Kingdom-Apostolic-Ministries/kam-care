@@ -54,26 +54,23 @@ function TemplateForm({ t }: { t?: { id: string; name: string; channel: Channel;
 
 type NotifySettings = Awaited<ReturnType<typeof notificationSettings>>
 
-/** When the daily overdue nudges and sign-in reminders go out. Admins can change it. */
+/** When the morning email goes out. Admins can change it. */
 function NotificationCard({ s, canEdit }: { s: NotifySettings; canEdit: boolean }) {
   const hours = Array.from({ length: SEND_HOURS.max - SEND_HOURS.min + 1 }, (_, i) => SEND_HOURS.min + i)
   return (
     <Card className="h-fit p-5">
       <h2 className="font-serif text-lg font-semibold">Leader notifications</h2>
       <p className="mt-1 text-sm text-ink-muted">
-        Overdue nudges and sign-in reminders go out together once a day. New-task alerts send right away.
+        Each morning, leaders with tasks overdue, due today or newly assigned get one email listing them. New-task alerts send right away.
       </p>
       <form action={saveNotificationSettings} className="mt-4 space-y-3">
         <fieldset disabled={!canEdit} className="space-y-3">
-          <Field label="Daily send time (Eastern)">
+          <Field label="Morning email time (Eastern)" hint={`Overdue tasks move up a step after ${s.escalateAfterHours} hours.`}>
             <select name="sendHour" defaultValue={s.sendHour} className={inputClass}>
               {hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
             </select>
           </Field>
-          <Field label="Nudge when overdue by (hours)" hint={`Tasks move up a step after ${s.escalateAfterHours} hours overdue.`}>
-            <input name="nudgeAfterHours" type="number" min={1} max={168} required defaultValue={s.nudgeAfterHours} className={inputClass} />
-          </Field>
-          <Field label="Sign-in reminder every (days)">
+          <Field label="Sign-in reminder every (days)" hint="For leaders who haven’t signed in, on days with no morning email.">
             <input name="loginReminderDays" type="number" min={1} max={30} required defaultValue={s.loginReminderDays} className={inputClass} />
           </Field>
         </fieldset>
@@ -81,7 +78,7 @@ function NotificationCard({ s, canEdit }: { s: NotifySettings; canEdit: boolean 
           ? <button className={buttonClass('primary', 'sm')}>Save</button>
           : <p className="text-xs text-ink-muted">Only admins can change these.</p>}
       </form>
-      <p className="mt-3 text-xs text-ink-muted">{s.lastSentOn ? `Last daily send: ${fmtShort(s.lastSentOn)}` : 'No daily send yet.'}</p>
+      <p className="mt-3 text-xs text-ink-muted">{s.lastSentOn ? `Last morning email: ${fmtShort(s.lastSentOn)}` : 'No morning email sent yet.'}</p>
     </Card>
   )
 }

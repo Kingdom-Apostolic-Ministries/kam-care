@@ -39,18 +39,16 @@ export async function deleteTemplate(formData: FormData) {
 
 const NotifySchema = z.object({
   sendHour: z.coerce.number().int().min(SEND_HOURS.min).max(SEND_HOURS.max),
-  nudgeAfterHours: z.coerce.number().int().min(1).max(168),
   loginReminderDays: z.coerce.number().int().min(1).max(30),
 })
 
-/** Admins set when the daily overdue nudges and sign-in reminders go out. */
+/** Admins set when the morning email goes out and how often sign-in reminders repeat. */
 export async function saveNotificationSettings(formData: FormData) {
   await assertStaff({ admin: true })
   const v = NotifySchema.parse(Object.fromEntries(formData))
   const updated_at = new Date().toISOString()
   const { error } = await createAdminClient().from('app_settings').upsert([
     { key: 'notify_send_hour', value: v.sendHour, updated_at },
-    { key: 'nudge_after_hours', value: v.nudgeAfterHours, updated_at },
     { key: 'login_reminder_days', value: v.loginReminderDays, updated_at },
   ])
   if (error) throw error

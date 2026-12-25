@@ -1,22 +1,23 @@
 import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/database.types'
-import { CHURCH_TZ, addDays, daysBetween, dueLabel, todayISO } from '@/lib/dates'
+import { CHURCH_TZ, addDays, daysBetween, dueLabel, fmtLong, todayISO } from '@/lib/dates'
 import { env } from '@/lib/env'
 import { sendEmail, sendSms, type DeliveryStatus } from '@/lib/messaging'
 
 /**
  * Notifications to care leaders, by email (Resend) and, once Twilio is set up, by text.
  *   - New assignment: right away, when a task is created due within two days, comes due, or is reassigned.
- *   - Overdue nudge: once a task is `nudge_after_hours` past due, and again after each escalation.
- *   - Sign-in reminder: leaders who hold open tasks but have never signed in, every `login_reminder_days`.
- * Nudges and reminders go out together once a day, at `notify_send_hour` in the church's time zone
- * (set on Message templates). Every message is written to notification_log. Private (sensitive) tasks
- * never put the member's name or the task in a message.
+ *   - Morning email: once a day at `notify_send_hour` (church time), one email per leader listing
+ *     overdue, due today, new and upcoming tasks. Sent only when something needs action.
+ *   - Sign-in reminder: leaders who hold open tasks but have never signed in, every `login_reminder_days`,
+ *     on days they get no morning email (the morning email carries the same sign-in line).
+ * Admins set the send time on Message templates. Every message is written to notification_log.
+ * Private (sensitive) tasks never put the member's name or the task in a message.
  */
-
 type Db = SupabaseClient<Database>
-type Kind = 'task_assigned' | 'task_nudge' | 'login_reminder'
+type Kind = 'task_assigned' | 'daily_digest' | 'login_reminder'
 type Recipient = { personId: string; firstName: string | null; email: string | null; phone: string | null }
 type TaskLine = { id: string; title: string; due_on: string; sensitive: boolean; first: string | null }
 
@@ -26,11 +27,6 @@ const LEADER_ROLES = new Set(['care_leader', 'staff', 'pastor'])
 export const DEFAULT_SEND_HOUR = 9
 export const SEND_HOURS = { min: 5, max: 21 }
 const DAILY_MARKER = 'notify_daily_sent_on'
-
-async function setting<T>(db: Db, key: string, fallback: T): Promise<T> {
-  const { data } = await db.from('app_settings').select('value').eq('key', key).maybeSingle()
-  return (data?.value as T) ?? fallback
-}
 
 /** The current hour (0–23) in the church's time zone. */
 export function churchHour(now = new Date()) {
@@ -48,12 +44,11 @@ export async function notificationSettings(db: Db) {
   const { data } = await db
     .from('app_settings')
     .select('key, value')
-    .in('key', ['notify_send_hour', 'nudge_after_hours', 'login_reminder_days', 'escalate_after_hours', DAILY_MARKER])
+    .in('key', ['notify_send_hour', 'login_reminder_days', 'escalate_after_hours', DAILY_MARKER])
   const v = new Map((data ?? []).map((r) => [r.key, r.value]))
   const num = (k: string, d: number) => (typeof v.get(k) === 'number' ? (v.get(k) as number) : d)
   return {
     sendHour: num('notify_send_hour', DEFAULT_SEND_HOUR),
-    nudgeAfterHours: num('nudge_after_hours', 24),
     loginReminderDays: num('login_reminder_days', 7),
     escalateAfterHours: num('escalate_after_hours', 48),
     lastSentOn: typeof v.get(DAILY_MARKER) === 'string' ? (v.get(DAILY_MARKER) as string) : null,
@@ -64,7 +59,8 @@ export async function notificationSettings(db: Db) {
 export function dueText(dueOn: string, today = todayISO()) {
   const late = daysBetween(dueOn, today)
   if (late > 0) return late === 1 ? '1 day overdue' : `${late} days overdue`
-  return `due ${dueLabel(dueOn, today).toLowerCase()}`
+  const label = dueLabel(dueOn, today)
+  return `due ${label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : label}`
 }
 
 /** One line per task. A private task says only that it is private. */
@@ -137,12 +133,24 @@ async function deliver(db: Db, kind: Kind, r: Recipient, taskIds: string[], subj
 
 // ─── New assignment ─────────────────────────────────────────────────────────
 
+const quietJobs = new AsyncLocalStorage<true>()
+
+/**
+ * Runs a scheduled job (the 6 AM engine, the 2 AM reconcile) without new-task alerts, so nobody is
+ * emailed in the night or early morning. Its tasks appear in the morning email ("Due today" or
+ * "New since yesterday"). Tasks from people's actions, like forms, safety concerns and reassignments, still alert.
+ */
+export function withoutTaskAlerts<T>(job: () => Promise<T>): Promise<T> {
+  return quietJobs.run(true, job)
+}
+
 /**
  * Tells everyone behind the task's care team that it's theirs. Stamps notified_at only when a
  * message was actually delivered, so the next chance (the task coming due, or a reassignment)
  * tries again instead of the task looking notified when nobody heard.
  */
 export async function notifyTaskAssigned(db: Db, taskId: string) {
+  if (quietJobs.getStore()) return false
   const { data: task } = await db
     .from('tasks')
     .select('id, title, due_on, status, sensitive, assignee_team_id, notified_at, person:people!tasks_person_id_fkey(first_name)')
@@ -175,124 +183,141 @@ export async function notifyTaskAssigned(db: Db, taskId: string) {
   return true
 }
 
-// ─── Overdue nudge ──────────────────────────────────────────────────────────
+// ─── Morning email ──────────────────────────────────────────────────────────
 
-/** One email per person listing their overdue tasks. Each task is nudged once per escalation step. */
-async function sendOverdueNudges(db: Db) {
-  const hours = await setting(db, 'nudge_after_hours', 24)
-  const today = todayISO()
-  // Same day math as escalateOverdue, so the nudge lands a day before the task escalates.
-  const cutoff = addDays(today, -Math.ceil(hours / 24))
+type DigestTask = TaskLine & { status: string; isNew: boolean }
+
+/** One section of the morning email; Coming up is capped so the email stays short. */
+function section(title: string, list: DigestTask[], today: string, cap = Infinity) {
+  if (!list.length) return ''
+  const shown = list.slice(0, cap).map((t) => taskLine(t, today))
+  if (list.length > cap) shown.push(`• …and ${list.length - cap} more`)
+  return `\n\n${title} (${list.length})\n${shown.join('\n')}`
+}
+
+/**
+ * Each morning, one email per leader listing their care tasks: overdue, due today, new since
+ * yesterday, and coming up this week. Sent only when something is overdue, due today or new.
+ * Leaders who haven't signed in get the same email with a sign-in line; on days with nothing
+ * to act on they get the weekly sign-in reminder instead. People with no leader role would sign in
+ * as members and still see nothing, so they're counted (needsRole) for staff to fix on Care teams.
+ */
+async function sendMorningEmails(db: Db, now: Date) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const weekOut = addDays(today, 7)
+  const since = new Date(now.getTime() - 24 * 3_600_000).toISOString()
+  const { loginReminderDays } = await notificationSettings(db)
+
   const { data: tasks, error } = await db
     .from('tasks')
-    .select('id, title, due_on, sensitive, assignee_team_id, person:people!tasks_person_id_fkey(first_name)')
-    .eq('status', 'due')
+    .select('id, title, due_on, status, sensitive, assignee_team_id, created_at, notified_at, person:people!tasks_person_id_fkey(first_name)')
+    .in('status', ['scheduled', 'due'])
     .not('assignee_team_id', 'is', null)
-    .is('nudged_at', null)
-    .lt('due_on', cutoff)
   if (error) throw error
-  if (!tasks?.length) return { tasks: 0, emails: 0, unreachable: 0 }
+  const empty = { emails: 0, loginReminders: 0, overdueReminded: 0, unreachable: 0, needsRole: 0 }
+  if (!tasks?.length) return empty
 
   const recipients = await teamRecipients(db, tasks.map((t) => t.assignee_team_id!))
-  const perPerson = new Map<string, { r: Recipient; tasks: TaskLine[] }>()
-  let unreachable = 0
+  const perPerson = new Map<string, { r: Recipient; tasks: DigestTask[] }>()
   for (const t of tasks) {
-    const rs = (recipients.get(t.assignee_team_id!) ?? []).filter((r) => r.email)
-    if (!rs.length) unreachable++
-    const line: TaskLine = { id: t.id, title: t.title, due_on: t.due_on, sensitive: t.sensitive, first: (t.person as { first_name: string | null } | null)?.first_name ?? null }
-    for (const r of rs) {
+    const line: DigestTask = {
+      id: t.id, title: t.title, due_on: t.due_on, sensitive: t.sensitive, status: t.status,
+      first: (t.person as { first_name: string | null } | null)?.first_name ?? null,
+      isNew: t.created_at >= since || (!!t.notified_at && t.notified_at >= since),
+    }
+    for (const r of recipients.get(t.assignee_team_id!) ?? []) {
       if (!perPerson.has(r.personId)) perPerson.set(r.personId, { r, tasks: [] })
       perPerson.get(r.personId)!.tasks.push(line)
     }
   }
+  const personIds = [...perPerson.keys()]
+  if (!personIds.length) return { ...empty, unreachable: tasks.filter((t) => t.due_on < today).length }
 
-  const nudged = new Set<string>()
-  let emails = 0
-  for (const { r, tasks: list } of perPerson.values()) {
-    list.sort((a, b) => a.due_on.localeCompare(b.due_on))
-    const n = list.length
-    const subject = n === 1 ? 'A care task is overdue in KAM Care' : `${n} care tasks are overdue in KAM Care`
-    const text =
-      `${hello(r)}\n\n${n === 1 ? 'This care task is' : 'These care tasks are'} past due:\n\n${list.map((t) => taskLine(t, today)).join('\n')}` +
-      `\n\nOpen your tasks: ${env.siteUrl}/leader` +
-      `\n\nIf you can’t get to ${n === 1 ? 'it' : 'one'}, let the pastoral office know so it can be reassigned.${FOOTER}`
-    if (await deliver(db, 'task_nudge', r, list.map((t) => t.id), subject, text)) {
-      emails++
-      for (const t of list) nudged.add(t.id)
-    }
-  }
-  if (nudged.size) await db.from('tasks').update({ nudged_at: new Date().toISOString() }).in('id', [...nudged])
-  return { tasks: nudged.size, emails, unreachable }
-}
-
-// ─── Sign-in reminder ───────────────────────────────────────────────────────
-
-/**
- * Leaders who hold open tasks but have never signed in can't see them. Reminds those who already
- * have a leader role waiting for their first sign-in; the rest would sign in as members and still
- * see nothing, so they're counted (needsRole) for staff to grant the role on Care teams.
- */
-async function sendLoginReminders(db: Db) {
-  const days = await setting(db, 'login_reminder_days', 7)
-
-  const { data: tasks, error } = await db
-    .from('tasks')
-    .select('id, assignee_team_id')
-    .in('status', ['scheduled', 'due'])
-    .not('assignee_team_id', 'is', null)
-  if (error) throw error
-  if (!tasks?.length) return { emails: 0, needsRole: 0 }
-
-  const recipients = await teamRecipients(db, tasks.map((t) => t.assignee_team_id!))
-  const open = new Map<string, { r: Recipient; taskIds: string[] }>()
-  for (const t of tasks) {
-    for (const r of recipients.get(t.assignee_team_id!) ?? []) {
-      if (!open.has(r.personId)) open.set(r.personId, { r, taskIds: [] })
-      open.get(r.personId)!.taskIds.push(t.id)
-    }
-  }
-  const personIds = [...open.keys()]
-  if (!personIds.length) return { emails: 0, needsRole: 0 }
-
-  const since = new Date(Date.now() - days * 86_400_000).toISOString()
+  const remindSince = new Date(now.getTime() - loginReminderDays * 86_400_000).toISOString()
   const [{ data: profiles, error: profileError }, { data: people, error: peopleError }, { data: recent, error: logError }] = await Promise.all([
-    db.from('profiles').select('person_id').in('person_id', personIds),
+    db.from('profiles').select('person_id, role').in('person_id', personIds),
     db.from('people').select('id, granted_role').in('id', personIds),
-    db.from('notification_log').select('person_id').eq('kind', 'login_reminder').eq('status', 'sent').gte('sent_at', since).in('person_id', personIds),
+    db.from('notification_log').select('person_id').eq('kind', 'login_reminder').eq('status', 'sent').gte('sent_at', remindSince).in('person_id', personIds),
   ])
   if (profileError) throw profileError
   if (peopleError) throw peopleError
   if (logError) throw logError
 
-  const signedIn = new Set((profiles ?? []).map((p) => p.person_id))
-  const remindedRecently = new Set((recent ?? []).map((l) => l.person_id))
+  // Signed in with a leader role, or a leader role waiting for the first sign-in.
+  const signedIn = new Map<string, boolean>()
+  for (const p of profiles ?? []) if (p.person_id) signedIn.set(p.person_id, signedIn.get(p.person_id) || LEADER_ROLES.has(p.role))
   const granted = new Map((people ?? []).map((p) => [p.id, p.granted_role as string | null]))
+  const remindedRecently = new Set((recent ?? []).map((l) => l.person_id))
 
+  const reached = new Set<string>()
+  const overdueReminded = new Set<string>()
   let emails = 0
+  let loginReminders = 0
   let needsRole = 0
-  for (const [personId, { r, taskIds }] of open) {
-    if (signedIn.has(personId) || !r.email) continue
-    if (!LEADER_ROLES.has(granted.get(personId) ?? '')) {
+  const dateLine = fmtLong(now)
+
+  for (const [personId, { r, tasks: list }] of perPerson) {
+    if (!r.email) continue
+    const hasSignIn = signedIn.has(personId)
+    const canSee = hasSignIn ? signedIn.get(personId)! : LEADER_ROLES.has(granted.get(personId) ?? '')
+    if (!canSee) {
       needsRole++
       continue
     }
-    if (remindedRecently.has(personId)) continue
-    const n = taskIds.length
+    list.sort((a, b) => a.due_on.localeCompare(b.due_on))
+    const overdue = list.filter((t) => t.due_on < today)
+    const dueToday = list.filter((t) => t.due_on === today)
+    const fresh = list.filter((t) => t.due_on > today && t.isNew)
+    const upcoming = list.filter((t) => t.due_on > today && t.due_on <= weekOut && !t.isNew)
+
+    if (!overdue.length && !dueToday.length && !fresh.length) {
+      // Nothing to act on today. Someone who hasn't signed in still gets the weekly reminder.
+      if (hasSignIn || remindedRecently.has(personId)) continue
+      const n = list.length
+      const text =
+        `${hello(r)}\n\n${n === 1 ? 'A care task is' : `${n} care tasks are`} waiting for you in KAM Care, but you haven’t signed in yet.` +
+        `\n\nSign in at ${env.siteUrl}/login using this email address (${r.email}) so KAM Care knows it’s you. ` +
+        `Then you’ll see your tasks at ${env.siteUrl}/leader.${FOOTER}`
+      if (await deliver(db, 'login_reminder', r, list.map((t) => t.id), 'Your care tasks are waiting in KAM Care', text)) loginReminders++
+      continue
+    }
+
+    const counts = [
+      overdue.length && `${overdue.length} overdue`,
+      dueToday.length && `${dueToday.length} due today`,
+      fresh.length && `${fresh.length} new`,
+    ].filter(Boolean)
+    const signInLine = hasSignIn
+      ? ''
+      : `\n\nYou haven’t signed in yet. Sign in at ${env.siteUrl}/login using this email address (${r.email}) to see these tasks.`
     const text =
-      `${hello(r)}\n\n${n === 1 ? 'A care task is' : `${n} care tasks are`} waiting for you in KAM Care, but you haven’t signed in yet.` +
-      `\n\nSign in at ${env.siteUrl}/login using this email address (${r.email}) so KAM Care knows it’s you. ` +
-      `Then you’ll see your tasks at ${env.siteUrl}/leader.${FOOTER}`
-    if (await deliver(db, 'login_reminder', r, taskIds, 'Your care tasks are waiting in KAM Care', text)) emails++
+      `${hello(r)}\n\nHere’s your care list for ${dateLine}.${signInLine}` +
+      section('Overdue', overdue, today) +
+      section('Due today', dueToday, today) +
+      section('New since yesterday', fresh, today) +
+      section('Coming up this week', upcoming, today, 5) +
+      `\n\nOpen your tasks: ${env.siteUrl}/leader` +
+      (overdue.length ? `\n\nIf you can’t get to one, let the pastoral office know so it can be reassigned.` : '') +
+      FOOTER
+    const ids = [...overdue, ...dueToday, ...fresh, ...upcoming].map((t) => t.id)
+    if (await deliver(db, 'daily_digest', r, ids, `KAM Care: ${counts.join(', ')}`, text)) {
+      emails++
+      for (const t of list) reached.add(t.id)
+      for (const t of overdue) overdueReminded.add(t.id)
+    }
   }
-  return { emails, needsRole }
+
+  if (overdueReminded.size) await db.from('tasks').update({ nudged_at: new Date().toISOString() }).in('id', [...overdueReminded])
+  const unreachable = tasks.filter((t) => t.due_on < today && !reached.has(t.id)).length
+  return { emails, loginReminders, overdueReminded: overdueReminded.size, unreachable, needsRole }
 }
 
 // ─── Daily send ─────────────────────────────────────────────────────────────
 
 /**
  * Runs from the hourly cron. Once a day, at or after the chosen hour (church time), sends the
- * overdue nudges and sign-in reminders together. If that hour's run is missed, the next hourly run
- * catches up the same day. Skipped entirely until email is configured.
+ * morning emails. If that hour's run is missed, the next hourly run catches up the same day.
+ * Skipped entirely until email is configured.
  */
 export async function sendDailyNotifications(db: Db, now = new Date()) {
   if (!env.resend.apiKey) return { skipped: 'email_not_configured' }
@@ -300,8 +325,7 @@ export async function sendDailyNotifications(db: Db, now = new Date()) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
   if (lastSentOn === today) return { skipped: 'already_sent_today' }
   if (churchHour(now) < sendHour) return { skipped: `waiting_for_${sendHour}h` }
-  const nudges = await sendOverdueNudges(db)
-  const loginReminders = await sendLoginReminders(db)
+  const morning = await sendMorningEmails(db, now)
   await db.from('app_settings').upsert({ key: DAILY_MARKER, value: today, updated_at: new Date().toISOString() })
-  return { nudges, loginReminders }
+  return morning
 }
