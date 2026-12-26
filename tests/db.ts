@@ -41,3 +41,11 @@ export async function addPerson(extra: { oc_person_id?: number } = {}) {
 export async function casesFor(personId: string) {
   return ok(await db.from('care_cases').select('*, tasks!tasks_case_id_fkey(title, due_on, assignee_team_id)').eq('person_id', personId).order('opened_at'))
 }
+
+/** A client signed in as one of the demo accounts, so the database's own access rules apply. */
+export async function signedInAs(email: string) {
+  const client = createClient<Database>(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } })
+  const { error } = await client.auth.signInWithPassword({ email, password: 'kamcare-demo' })
+  if (error) throw error
+  return client
+}
