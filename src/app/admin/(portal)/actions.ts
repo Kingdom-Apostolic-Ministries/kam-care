@@ -166,8 +166,8 @@ export async function reopenCase(caseId: string): Promise<{ ok: string }> {
 /** Recomputes a person's "last touch" after a touch is removed. */
 async function refreshLastTouch(personId: string) {
   const db = createAdminClient()
-  const { data: latest } = await db.from('touches').select('occurred_at, summary').eq('person_id', personId).order('occurred_at', { ascending: false }).limit(1).maybeSingle()
-  await db.from('person_care').update({ last_touch_at: latest?.occurred_at ?? null, last_touch_summary: latest?.summary ?? null, updated_at: new Date().toISOString() }).eq('person_id', personId)
+  const { error } = await db.rpc('refresh_last_touch', { p_person: personId })
+  if (error) throw error
 }
 
 /** Brings a snoozed case back into the queue now. */

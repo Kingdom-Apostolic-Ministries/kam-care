@@ -775,6 +775,9 @@ isOneToOne: false
 "mark_message_read":
 { Args: { "p_communication": string }; Returns: undefined
                            },
+"refresh_last_touch":
+{ Args: { "p_person": string }; Returns: undefined
+                           },
 "my_team_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            }
