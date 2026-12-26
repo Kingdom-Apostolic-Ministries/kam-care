@@ -43,7 +43,7 @@ supabase/
 Rules live in the database (`supabase/migrations/*_security.sql`), so a bug in a page can't leak data.
 
 - **Sensitive matters** marked *Pastors only* are invisible to staff and leaders. Every view is written to `access_log`.
-- **Giving**: only a pattern is kept (first gift, lapse, increase, recurring started or stopped). Amounts are read from OneChurch to compute it, then discarded. Only pastors can read patterns, and only for members who opted in. A lapse creates a care call, never a giving ask.
+- **Giving**: only a pattern is kept (first gift, lapse, increase, recurring started or stopped). Amounts are read from OneChurch to compute it, then discarded; only record numbers are saved from its deliveries. Only pastors can read patterns, and only for members who opted in. A lapse creates a care call, never a giving ask.
 - **Leaders** see a person's name and phone only while they hold an open task for them, and the task text, not the file. They log outcomes through a database function, not direct writes.
 - **Safety words** open an urgent, pastors-only case. Pastors edit the list on **Safety words** in the admin portal; the built-in list is in `src/lib/care/safety.ts`, and their changes are saved in `app_settings` under `safety_words`.
 - **Members** see only their own records. Their timeline shows friendly steps ("Deacon Hayes called you"), never internal notes.
@@ -148,7 +148,7 @@ API and webhooks require the **Core Plus or Premium** plan.
      (<id>, 'Church Staff', 'staff', false),
      (<id>, 'Care Deacons', 'care_leader', false),
      (<id>, 'IT Admins', 'staff', true);
-   -- website prayer/care forms that should create care tasks (empty = all forms)
+   -- website prayer/care forms that should create care tasks (without this row, only form 29, Prayer and Support Request)
    insert into app_settings (key, value) values ('care_form_ids', '[<formId>, <formId>]')
      on conflict (key) do update set value = excluded.value;
    ```

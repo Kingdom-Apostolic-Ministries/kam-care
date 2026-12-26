@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from 'next/server'
 import { env } from '@/lib/env'
 import { safeEqual } from '@/lib/cron'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { processWebhook } from '@/lib/onechurch/sync'
+import { processWebhook, recordNumbers } from '@/lib/onechurch/sync'
 import { WEBHOOK_EVENTS } from '@/lib/onechurch/types'
 
 export const maxDuration = 60
@@ -24,12 +24,14 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ token:
 
   const raw = await request.text()
   if (raw.length > 256_000) return NextResponse.json({ error: 'payload too large' }, { status: 413 })
-  let payload: unknown = {}
+  let body: unknown = {}
   try {
-    payload = raw ? JSON.parse(raw) : {}
+    body = raw ? JSON.parse(raw) : {}
   } catch {
-    payload = { raw: raw.slice(0, 2000) }
+    // Nothing usable; saved as an empty delivery so it still shows as failed.
   }
+  // Gift amounts and personal details are dropped here, before anything is saved.
+  const payload = recordNumbers(body)
 
   const db = createAdminClient()
   const { data: row } = await db.from('oc_webhook_events').insert({ event, payload: payload as never }).select('id').single()

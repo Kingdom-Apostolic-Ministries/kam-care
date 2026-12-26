@@ -75,8 +75,9 @@ export type OcAttendance = {
 export type OcFormEntry = {
   id: number
   form?: number | null
+  // text, a choice as { id, text }, or a list of choices
   responses?: { field: number; response: unknown }[] | null
-  person?: { id?: number; linkedTo?: number | null; first?: string; last?: string; email?: string; phone?: string } | null
+  person?: { id?: number; linkedTo?: number | null; first?: string; last?: string; email?: string; phone?: string; campus?: KeyPair | null } | null
 }
 
 export type OcConnection = {

@@ -325,30 +325,69 @@ export async function syncAttendanceForPerson(db: Db, personId: string, ocPerson
 
 // ─── Forms, connections, registrations ──────────────────────────────────────
 
+/** The church's "Prayer and Support Request" form. Setting care_form_ids replaces this list. */
+const DEFAULT_CARE_FORMS = [29]
+const WANTS_PASTOR = /\btalk (?:with|to) a pastor\b/i
+
+/** Everything they answered, their own words first. Choices arrive as { id, text }. */
 function formText(entry: OcFormEntry) {
-  return (entry.responses ?? [])
-    .map((r) => (typeof r.response === 'string' ? r.response : Array.isArray(r.response) ? r.response.filter((x) => typeof x === 'string').join(', ') : ''))
-    .filter(Boolean)
-    .join('\n')
-    .slice(0, 2000)
+  const written: string[] = []
+  const chosen: string[] = []
+  for (const { response } of entry.responses ?? []) {
+    if (typeof response === 'string') written.push(response.trim())
+    else for (const x of [response].flat()) {
+      if (typeof x === 'string') chosen.push(x)
+      else if (x && typeof x === 'object' && 'text' in x && typeof x.text === 'string') chosen.push(x.text)
+    }
+  }
+  return [...written, ...chosen].filter(Boolean).join('\n').slice(0, 2000)
+}
+
+/**
+ * Who sent a form that OneChurch hasn't linked to anyone. Uses the person here with the same name
+ * and email, since families share email addresses. Otherwise adds them as a guest: a request for
+ * prayer must not be dropped because we don't know the sender yet.
+ */
+async function personFromForm(db: Db, p: OcFormEntry['person']) {
+  const first = p?.first?.trim() || '(no name)'
+  const last = p?.last?.trim() ?? ''
+  const email = p?.email?.trim().toLowerCase() || null
+  if (email) {
+    const { data, error } = await db.from('people').select('id, first_name, last_name').eq('email', email).eq('archived', false).eq('deceased', false)
+    if (error) throw error
+    const same = data.filter((x) => x.first_name.toLowerCase() === first.toLowerCase() && x.last_name.toLowerCase() === last.toLowerCase())
+    if (same.length === 1) return same[0].id
+  }
+  const { data, error } = await db.from('people')
+    .insert({ first_name: first, last_name: last, email, phone: normalizePhone(p?.phone), campus_id: await campusFor(db, p?.campus), is_guest: true })
+    .select('id').single()
+  if (error) throw error
+  await db.from('consents').upsert({ person_id: data.id }, { onConflict: 'person_id', ignoreDuplicates: true })
+  return data.id
 }
 
 export async function handleFormEntry(db: Db, formId: number, entryId: number) {
-  const { data: setting } = await db.from('app_settings').select('value').eq('key', 'care_form_ids').maybeSingle()
-  const careForms = (setting?.value as number[] | null) ?? []
-  if (careForms.length && !careForms.includes(formId)) return 'Not a care form; ignored'
+  const { data: setting, error: settingError } = await db.from('app_settings').select('value').eq('key', 'care_form_ids').maybeSingle()
+  if (settingError) throw settingError
+  const careForms = (setting?.value as number[] | null) ?? DEFAULT_CARE_FORMS
+  if (!careForms.includes(formId)) return 'Not a care form; ignored'
+  const { data: received, error: receivedError } = await db.from('care_requests').select('id').eq('oc_form_entry_id', entryId).maybeSingle()
+  if (receivedError) throw receivedError
+  if (received) return 'Already received'
   const entry = await ocRequest<OcFormEntry>(`/forms/${formId}/entries/${entryId}`)
-  const personId = await personIdFor(db, entry.person?.linkedTo || entry.person?.id || null)
-  if (!personId) return 'Form entry has no linked person; sent to match review'
+  const linked = entry.person?.linkedTo || entry.person?.id || null
+  const personId = linked ? await personIdFor(db, linked) : await personFromForm(db, entry.person)
+  if (!personId) return 'The sender was deleted from KAM Care · skipped'
+  const body = formText(entry)
   const { data: req, error } = await db
     .from('care_requests')
-    .insert({ person_id: personId, kind: 'prayer', body: formText(entry), visibility: 'pastors', source: 'onechurch_form', oc_form_entry_id: entry.id })
+    .insert({ person_id: personId, kind: WANTS_PASTOR.test(body) ? 'pastor_call' : 'prayer', body, visibility: 'pastors', source: 'onechurch_form', oc_form_entry_id: entry.id })
     .select('id')
     .single()
   if (error?.code === '23505') return 'Already received'
   if (error) throw error
   await runIntake(db, 'care_requests', req.id)
-  return 'Prayer form → care task'
+  return 'Care form → care task'
 }
 
 export async function handleConnection(db: Db, connectionId: number) {
@@ -399,7 +438,40 @@ function pickId(payload: unknown, ...keys: string[]): number | null {
   return visit(payload, 0)
 }
 
+/** The only parts of a delivery we use: which records changed, and whose they are. */
+const RECORD_KEYS = ['id', 'person', 'personId', 'form', 'formId', 'entry', 'entryId', 'contribution', 'contributionId', 'connection', 'connectionId']
+
+/**
+ * What we keep of a delivery: record numbers only. OneChurch sends gift amounts, addresses and
+ * more, none of which belongs here. Records come in a list under "data"; the number at the top
+ * belongs to the delivery itself, so it is only used when there is no "data".
+ */
+export function recordNumbers(payload: unknown): { data: Record<string, number>[] } {
+  const inner = payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload
+  return {
+    data: [inner].flat().map((record) => Object.fromEntries(RECORD_KEYS.flatMap((k) => {
+      const id = pickId(record && typeof record === 'object' ? { [k]: (record as Record<string, unknown>)[k] } : null, k)
+      return id ? [[k, id]] : []
+    }))),
+  }
+}
+
+/** Handles every record in a delivery. One that fails doesn't stop the rest, but the delivery is retried. */
 export async function processWebhook(db: Db, event: WebhookEvent | string, payload: unknown): Promise<string> {
+  const results = new Set<string>()
+  const errors: unknown[] = []
+  for (const record of recordNumbers(payload).data) {
+    try {
+      results.add(await processRecord(db, event, record))
+    } catch (e) {
+      errors.push(e)
+    }
+  }
+  if (errors.length) throw errors[0]
+  return [...results].join('; ') || 'Nothing in the delivery'
+}
+
+async function processRecord(db: Db, event: WebhookEvent | string, payload: Record<string, number>): Promise<string> {
   switch (event) {
     case 'person_created':
     case 'person_updated': {
@@ -439,7 +511,7 @@ export async function processWebhook(db: Db, event: WebhookEvent | string, paylo
     }
     case 'event_registration_created': {
       const personId = await personIdFor(db, pickId(payload, 'person', 'personId'))
-      if (personId) await db.from('signals').insert({ person_id: personId, kind: 'engagement', summary: 'Registered for an event', source: 'OneChurch events' })
+      if (personId) await db.from('signals').upsert({ dedupe_key: `registration:${payload.id}`, person_id: personId, kind: 'engagement', summary: 'Registered for an event', source: 'OneChurch events' }, { onConflict: 'dedupe_key', ignoreDuplicates: true })
       return 'Counted as an engagement signal'
     }
     default:
