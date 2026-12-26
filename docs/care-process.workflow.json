@@ -1,0 +1,667 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "layout": {
+  "mode": "auto"
+ },
+ "meta": {
+  "title": "KAM Care: from first signal to closed case",
+  "locale": "en",
+  "quality_profile": "showcase",
+  "output": "care-process.html",
+  "repository": {
+   "url": "https://github.com/Kingdom-Apostolic-Ministries/kam-care",
+   "revision": "2d4967bf554564996c8df50d0fd52d0546224c9b"
+  },
+  "legend": {
+   "entries": {
+    "frontend": {
+     "label": "Someone fills in a form"
+    },
+    "backend": {
+     "label": "Done by KAM Care"
+    },
+    "database": {
+     "label": "Record kept"
+    },
+    "external": {
+     "label": "Done by a person"
+    },
+    "security": {
+     "label": "Safety or overdue"
+    },
+    "cloud": {
+     "label": "OneChurch"
+    },
+    "messagebus": {
+     "label": "Email or text alert"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "start",
+   "label": "Where it starts"
+  },
+  {
+   "id": "engine",
+   "label": "Care engine"
+  },
+  {
+   "id": "ex",
+   "label": "Safety and escalation",
+   "variant": "exception"
+  },
+  {
+   "id": "people",
+   "label": "Care team and staff"
+  }
+ ],
+ "mainPath": [
+  "member",
+  "check",
+  "triage",
+  "case",
+  "tasks",
+  "alert",
+  "leader",
+  "outcome",
+  "close"
+ ],
+ "nodes": [
+  {
+   "id": "member",
+   "lane": "start",
+   "type": "frontend",
+   "label": "Member reaches out",
+   "sublabel": "portal or website form",
+   "detail": "Weekly check-in, prayer request, practical help, pastor call, counseling request or life moment. Prayer forms on the church website arrive through OneChurch.",
+   "sources": [
+    {
+     "path": "src/app/(member)/actions.ts",
+     "line": 26,
+     "end_line": 40
+    },
+    {
+     "path": "src/app/(member)/actions.ts",
+     "line": 44,
+     "end_line": 63
+    },
+    {
+     "path": "src/lib/onechurch/sync.ts",
+     "line": 335,
+     "end_line": 351
+    }
+   ],
+   "col": 1
+  },
+  {
+   "id": "noticed",
+   "lane": "start",
+   "type": "frontend",
+   "label": "Leader notices",
+   "sublabel": "reports a life event",
+   "detail": "A care leader picks the person and what happened. It runs through the same playbooks.",
+   "sources": [
+    {
+     "path": "src/app/leader/actions.ts",
+     "line": 109,
+     "end_line": 132
+    }
+   ],
+   "col": 0
+  },
+  {
+   "id": "onechurch",
+   "lane": "start",
+   "type": "cloud",
+   "label": "OneChurch update",
+   "sublabel": "guest, giving, household",
+   "detail": "Webhooks. Only the record id is used from the payload; the record is fetched again from OneChurch.",
+   "sources": [
+    {
+     "path": "src/lib/onechurch/sync.ts",
+     "line": 401,
+     "end_line": 446
+    }
+   ],
+   "col": 3
+  },
+  {
+   "id": "daily",
+   "lane": "start",
+   "type": "backend",
+   "label": "Daily engine run",
+   "sublabel": "absences, shut-ins, dates",
+   "detail": "Missed Sundays, slow fades, shut-in visits, failed messages, birthdays and anniversaries. Attendance and milestones need member consent.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 701,
+     "end_line": 715
+    },
+    {
+     "path": "src/lib/care/proactive.ts",
+     "line": 228,
+     "end_line": 235
+    }
+   ],
+   "icon": "clock",
+   "col": 4
+  },
+  {
+   "id": "check",
+   "lane": "engine",
+   "type": "security",
+   "label": "Check for danger",
+   "sublabel": "safety word list",
+   "detail": "Matches words that suggest someone may be in danger. It is a safety net, not a diagnosis.",
+   "sources": [
+    {
+     "path": "src/lib/care/safety.ts",
+     "line": 17,
+     "end_line": 20
+    },
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 33,
+     "end_line": 39
+    }
+   ],
+   "col": 1
+  },
+  {
+   "id": "triage",
+   "lane": "engine",
+   "type": "backend",
+   "label": "Needs follow-up?",
+   "sublabel": "good check-ins stop here",
+   "detail": "A good check-in is saved as a signal and no case opens. Requests always get follow-up. A check-in does if the score is Hard or lower, it dropped by 2 or more, or they asked for contact.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 359,
+     "end_line": 360
+    },
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 343,
+     "end_line": 350
+    }
+   ],
+   "icon": "decision",
+   "col": 2
+  },
+  {
+   "id": "case",
+   "lane": "engine",
+   "type": "backend",
+   "label": "Open care case",
+   "sublabel": "urgency and privacy",
+   "detail": "A repeat of the same signal reuses the case. It can raise urgency but never lower it.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 128,
+     "end_line": 176
+    }
+   ],
+   "col": 3
+  },
+  {
+   "id": "tasks",
+   "lane": "engine",
+   "type": "backend",
+   "label": "Assign tasks",
+   "sublabel": "team and due date",
+   "detail": "Uses the named team, then the primary team, then the best fit by campus, gifts and workload, then the Pastoral office.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 82,
+     "end_line": 88
+    },
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 183,
+     "end_line": 210
+    },
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 272,
+     "end_line": 292
+    }
+   ],
+   "col": 4
+  },
+  {
+   "id": "alert",
+   "lane": "people",
+   "type": "messagebus",
+   "label": "Tell the team",
+   "sublabel": "email; text if on",
+   "detail": "Tasks due within two days alert right away. Tasks from the daily run wait for the morning email.",
+   "sources": [
+    {
+     "path": "src/lib/care/notify.ts",
+     "line": 152,
+     "end_line": 190
+    },
+    {
+     "path": "src/lib/care/notify.ts",
+     "line": 322,
+     "end_line": 331
+    }
+   ],
+   "icon": "mail",
+   "col": 4
+  },
+  {
+   "id": "leader",
+   "lane": "people",
+   "type": "external",
+   "label": "Leader reaches out",
+   "sublabel": "call, text or visit",
+   "detail": "Leaders see their own tasks, only while those tasks are open.",
+   "sources": [
+    {
+     "path": "README.md",
+     "line": 10
+    }
+   ],
+   "icon": "person",
+   "col": 3
+  },
+  {
+   "id": "outcome",
+   "lane": "people",
+   "type": "frontend",
+   "label": "Log the outcome",
+   "sublabel": "one of three results",
+   "detail": "Reached, left a message, or needs a pastor. Each one is saved as a touch.",
+   "sources": [
+    {
+     "path": "src/app/leader/actions.ts",
+     "line": 17,
+     "end_line": 66
+    },
+    {
+     "path": "supabase/migrations/20261211000002_move_rls_helpers_to_private_schema.sql",
+     "line": 81,
+     "end_line": 105
+    }
+   ],
+   "icon": "edit",
+   "col": 2
+  },
+  {
+   "id": "close",
+   "lane": "people",
+   "type": "external",
+   "label": "Staff close case",
+   "sublabel": "mark done",
+   "detail": "Staff mark the case done. They can keep later tasks, such as grief follow-ups; the case then returns when the next one is due.",
+   "sources": [
+    {
+     "path": "src/app/admin/(portal)/actions.ts",
+     "line": 84,
+     "end_line": 107
+    }
+   ],
+   "icon": "success",
+   "col": 1
+  },
+  {
+   "id": "safety",
+   "lane": "ex",
+   "type": "security",
+   "label": "Urgent safety case",
+   "sublabel": "pastors only",
+   "detail": "Opens at the top escalation step with a call due today.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 215,
+     "end_line": 242
+    }
+   ],
+   "col": 1
+  },
+  {
+   "id": "pastor",
+   "lane": "ex",
+   "type": "external",
+   "label": "Pastor steps in",
+   "sublabel": "Pastoral office, today",
+   "detail": "The Pastoral office gets its own call task, due the same day.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 245,
+     "end_line": 269
+    },
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 233
+    }
+   ],
+   "icon": "person",
+   "col": 2
+  },
+  {
+   "id": "overdue",
+   "lane": "ex",
+   "type": "security",
+   "label": "Raise one step",
+   "sublabel": "up to step 4",
+   "detail": "Steps are leader, campus pastor, associate pastor, senior pastor. Today this changes the step number only; the task is not reassigned.",
+   "sources": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 641,
+     "end_line": 659
+    },
+    {
+     "path": "README.md",
+     "line": 194
+    }
+   ],
+   "col": 3
+  }
+ ],
+ "edges": [
+  {
+   "id": "member-check",
+   "from": "member",
+   "to": "check",
+   "label": "submits",
+   "citations": [
+    {
+     "path": "src/app/(member)/actions.ts",
+     "line": 37
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "noticed-check",
+   "from": "noticed",
+   "to": "check",
+   "label": "reports",
+   "citations": [
+    {
+     "path": "src/app/leader/actions.ts",
+     "line": 130
+    }
+   ]
+  },
+  {
+   "id": "onechurch-case",
+   "from": "onechurch",
+   "to": "case",
+   "label": "change found",
+   "citations": [
+    {
+     "path": "src/lib/onechurch/sync.ts",
+     "line": 363,
+     "end_line": 368
+    },
+    {
+     "path": "src/lib/onechurch/sync.ts",
+     "line": 271,
+     "end_line": 277
+    }
+   ],
+   "detail": "New guests, stopped recurring giving and household changes open a case directly."
+  },
+  {
+   "id": "daily-case",
+   "from": "daily",
+   "to": "case",
+   "label": "pattern found",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 708,
+     "end_line": 709
+    }
+   ],
+   "detail": "Life dates go through the life-moment playbooks first."
+  },
+  {
+   "id": "check-triage",
+   "from": "check",
+   "to": "triage",
+   "label": "no danger words",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 354,
+     "end_line": 357
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "check-safety",
+   "from": "check",
+   "to": "safety",
+   "label": "danger words",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 354,
+     "end_line": 356
+    },
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 413,
+     "end_line": 415
+    }
+   ],
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "triage-case",
+   "from": "triage",
+   "to": "case",
+   "label": "yes",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 359,
+     "end_line": 360
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "case-tasks",
+   "from": "case",
+   "to": "tasks",
+   "label": "add tasks",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 171
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "tasks-alert",
+   "from": "tasks",
+   "to": "alert",
+   "label": "notify",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 207
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "alert-leader",
+   "from": "alert",
+   "to": "leader",
+   "label": "open task",
+   "citations": [
+    {
+     "path": "src/lib/care/notify.ts",
+     "line": 176
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "leader-outcome",
+   "from": "leader",
+   "to": "outcome",
+   "label": "contact made or tried",
+   "citations": [
+    {
+     "path": "src/app/leader/actions.ts",
+     "line": 30
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main"
+  },
+  {
+   "id": "outcome-close",
+   "from": "outcome",
+   "to": "close",
+   "label": "reached",
+   "citations": [
+    {
+     "path": "supabase/migrations/20261211000002_move_rls_helpers_to_private_schema.sql",
+     "line": 97,
+     "end_line": 98
+    }
+   ],
+   "variant": "emphasis",
+   "role": "main",
+   "detail": "Reached finishes the task. The case stays open until staff mark it done."
+  },
+  {
+   "id": "outcome-leader",
+   "from": "outcome",
+   "to": "leader",
+   "label": "left a message",
+   "citations": [
+    {
+     "path": "src/app/leader/actions.ts",
+     "line": 58
+    }
+   ],
+   "variant": "dashed",
+   "role": "return"
+  },
+  {
+   "id": "outcome-pastor",
+   "from": "outcome",
+   "to": "pastor",
+   "label": "needs a pastor",
+   "citations": [
+    {
+     "path": "src/app/leader/actions.ts",
+     "line": 37,
+     "end_line": 40
+    }
+   ],
+   "variant": "security",
+   "role": "branch"
+  },
+  {
+   "id": "safety-pastor",
+   "from": "safety",
+   "to": "pastor",
+   "label": "call today",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 233
+    }
+   ],
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "pastor-close",
+   "from": "pastor",
+   "to": "close",
+   "label": "care given",
+   "citations": [
+    {
+     "path": "src/app/admin/(portal)/actions.ts",
+     "line": 84
+    }
+   ]
+  },
+  {
+   "id": "leader-overdue",
+   "from": "leader",
+   "to": "overdue",
+   "label": "over 48h late",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 643,
+     "end_line": 652
+    }
+   ],
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "overdue-leader",
+   "from": "overdue",
+   "to": "leader",
+   "label": "still assigned",
+   "citations": [
+    {
+     "path": "src/lib/care/engine.ts",
+     "line": 655
+    }
+   ],
+   "variant": "dashed",
+   "role": "return"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "rose",
+   "title": "Safety comes first",
+   "items": [
+    "Danger words open an urgent case only pastors can see.",
+    "Someone on the Pastoral office team must be reachable for these alerts."
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Escalation has a gap",
+   "items": [
+    "An overdue task moves up a step, but no pastor is assigned or told.",
+    "Routing waits on answers to the escalation questionnaire."
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Reached is not closed",
+   "items": [
+    "Logging \"reached\" finishes the task only.",
+    "The case stays in the queue until staff mark it done.",
+    "If write-back is on, non-sensitive touches are copied to OneChurch as private notes."
+   ]
+  }
+ ]
+}

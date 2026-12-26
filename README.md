@@ -38,6 +38,12 @@ supabase/
   seed.sql               local sample data (mirrors the design mockup)
 ```
 
+## How care flows
+
+[`docs/care-process.html`](docs/care-process.html) maps the process from first signal to closed case. Download it and open it
+in a browser; click a step for details and the code behind it. It was made with [archify](https://github.com/tt-a1i/archify) from
+`docs/care-process.workflow.json`; regenerate it when the care engine changes.
+
 ## How privacy is enforced
 
 Rules live in the database (`supabase/migrations/*_security.sql`), so a bug in a page can't leak data.
