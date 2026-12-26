@@ -27,7 +27,8 @@ export async function loadMember(sb: Sb, personId: string, isPastor: boolean) {
     sb.from('signals').select('id, kind, summary, source, severity, occurred_at').eq('person_id', personId).order('occurred_at', { ascending: false }).limit(25),
     sb.from('touches').select('id, channel, summary, occurred_at, outcome').eq('person_id', personId).order('occurred_at', { ascending: false }).limit(25),
     sb.from('attendance').select('kind, meeting_date').eq('person_id', personId).gte('meeting_date', since12w),
-    sb.from('checkins').select('score, created_at').eq('person_id', personId).order('created_at', { ascending: false }).limit(8),
+    // Staff can't read check-ins, because of the notes. They may see the scores.
+    createAdminClient().from('checkins').select('score, created_at').eq('person_id', personId).order('created_at', { ascending: false }).limit(8),
     person.household_id
       ? sb.from('people').select('id, display_name, family_position, member_since, birthday').eq('household_id', person.household_id).neq('id', personId)
       : Promise.resolve({ data: [] as { id: string; display_name: string; family_position: string | null; member_since: string | null; birthday: string | null }[] }),

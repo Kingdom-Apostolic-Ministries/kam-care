@@ -356,8 +356,8 @@ export async function onCheckin(db: Db, checkinId: string) {
     summary: `Weekly check-in: ${labels[c.score]}.${quoted}`,
     source: c.source === 'text' ? 'Text reply check-in' : 'Member portal check-in',
     severity: c.score <= 1 ? 'urgent' : c.score <= 2 ? 'high' : 'normal',
-    // The summary quotes the note, and a safety concern is for pastors only.
-    pastors_only: cls.safety,
+    // The summary quotes the note, so a safety concern or private topic is for pastors only.
+    pastors_only: cls.safety || !!cls.reason,
   })
 
   const today = todayISO()

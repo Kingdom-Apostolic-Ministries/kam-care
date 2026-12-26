@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { addDays, daysBetween, nextAnniversary, todayISO } from '@/lib/dates'
 import { SAFETY_REASON, type Channel, type MomentType, type Urgency } from '@/lib/types'
 
@@ -282,7 +283,8 @@ export async function loadPulse(sb: Sb) {
   const since = new Date(Date.now() - 42 * 86_400_000).toISOString()
   const cutoff = new Date(Date.now() - 21 * 86_400_000).toISOString()
   const [{ data: checkins }, { data: campuses }] = await Promise.all([
-    sb.from('checkins').select('person_id, score, created_at, person:people!checkins_person_id_fkey(campus_id)').gte('created_at', since).order('created_at', { ascending: false }),
+    // Staff can't read check-ins, because of the notes. This shows only campus averages.
+    createAdminClient().from('checkins').select('person_id, score, created_at, person:people!checkins_person_id_fkey(campus_id)').gte('created_at', since).order('created_at', { ascending: false }),
     sb.from('campuses').select('id, name').order('sort'),
   ])
   const latestNow = new Map<string, { campus: string; score: number }>()

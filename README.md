@@ -47,6 +47,8 @@ Rules live in the database (`supabase/migrations/*_security.sql`), so a bug in a
 - **Leaders** see a person's name and phone only while they hold an open task for them, and the task text, not the file. They log outcomes through a database function, not direct writes.
 - **Safety words** open an urgent, pastors-only case. Pastors edit the list on **Safety words** in the admin portal; the built-in list is in `src/lib/care/safety.ts`, and their changes are saved in `app_settings` under `safety_words`.
 - **Pastoral Office and Counseling Services** members see private tasks, so only pastors can change those teams or who is on them. The database enforces it. The Pastoral Office can't be removed, because it gets the safety alerts.
+- **Check-in notes** can be read only by the member and pastors. Staff see scores, and a note only where it is quoted on a case or signal they may see.
+- **Private cases** make every task on them private, and "last touch" says only "Contacted by the care team". Database triggers do both.
 - **Members** see only their own records. Their timeline shows friendly steps ("Deacon Hayes called you"), never internal notes.
 - **Sensitive matters never leave KAM Care.** Non-sensitive care touches can be written back to OneChurch as private Notes (toggle on the OneChurch connection page).
 - **Safety concerns** (words like "suicide" or "not safe at home", listed in `src/lib/care/safety.ts`) are checked in every member form and leader report. A match opens an urgent, pastors-only case for the Pastoral office, and the member sees 988 and 911 right away. Keep at least one pastor on the **Pastoral office** care team: they get the texts for these and for "Needs a pastor".
