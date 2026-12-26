@@ -126,7 +126,11 @@ export async function addGriefFollowUps(db: Db, caseId: string, personId: string
       .filter((h, i, all) => h.date > addDays(lossDate, 14) && h.date <= firstYearEnd && all.findIndex((x) => x.name === h.name && x.date > addDays(lossDate, 14)) === i)
       .map((h) => ({ title: `First ${h.name} since the loss`, due_on: addDays(h.date, -5), instructions: `Their first ${h.name} without their loved one. Call or send a card this week.` })),
   ].filter((t) => t.due_on >= today)
-  if (tasks.length) await addTasks(db, caseId, personId, tasks.map((t) => ({ ...t, task_type: 'call', team_id: team })), true)
+  if (!tasks.length) return
+  // Already added if an earlier attempt got this far.
+  const { count, error } = await db.from('tasks').select('id', { count: 'exact', head: true }).eq('case_id', caseId).in('title', tasks.map((t) => t.title))
+  if (error) throw error
+  if (!count) await addTasks(db, caseId, personId, tasks.map((t) => ({ ...t, task_type: 'call', team_id: team })), true)
 }
 
 // ─── Household changes (from OneChurch) ─────────────────────────────────────

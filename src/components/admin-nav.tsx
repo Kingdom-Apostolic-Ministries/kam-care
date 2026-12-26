@@ -19,6 +19,7 @@ const NAV = [
   { group: 'Reports', items: [{ href: '/admin/insights', label: 'Insights' }] },
   { group: 'Setup', items: [
     { href: '/admin/signals', label: 'Signals & consent' },
+    { href: '/admin/safety-words', label: 'Safety words' },
     { href: '/admin/import', label: 'Import people' },
     { href: '/admin/onechurch', label: 'OneChurch connection' },
   ] },

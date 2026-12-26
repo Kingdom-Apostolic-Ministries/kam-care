@@ -151,14 +151,14 @@ isOneToOne: false
                   ]
                 },"care_requests": {
                   Row: {
-                    "body": string | null,"case_id": string | null,"contact_pref": Database["public"]['Enums']["channel"] | null,"created_at": string,"id": string,"items": (string)[],"kind": Database["public"]['Enums']["request_kind"],"oc_form_entry_id": number | null,"person_id": string,"source": string,"status": Database["public"]['Enums']["request_status"],"team_id": string | null,"topic": string | null,"visibility": Database["public"]['Enums']["request_visibility"],"wants_call": boolean
+                    "body": string | null,"case_id": string | null,"contact_pref": Database["public"]['Enums']["channel"] | null,"created_at": string,"handled_at": string | null,"id": string,"items": (string)[],"kind": Database["public"]['Enums']["request_kind"],"oc_form_entry_id": number | null,"person_id": string,"source": string,"status": Database["public"]['Enums']["request_status"],"team_id": string | null,"topic": string | null,"visibility": Database["public"]['Enums']["request_visibility"],"wants_call": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "body"?: string | null,"case_id"?: string | null,"contact_pref"?: Database["public"]['Enums']["channel"] | null,"created_at"?: string,"id"?: string,"items"?: (string)[],"kind": Database["public"]['Enums']["request_kind"],"oc_form_entry_id"?: number | null,"person_id": string,"source"?: string,"status"?: Database["public"]['Enums']["request_status"],"team_id"?: string | null,"topic"?: string | null,"visibility"?: Database["public"]['Enums']["request_visibility"],"wants_call"?: boolean
+                    "body"?: string | null,"case_id"?: string | null,"contact_pref"?: Database["public"]['Enums']["channel"] | null,"created_at"?: string,"handled_at"?: string | null,"id"?: string,"items"?: (string)[],"kind": Database["public"]['Enums']["request_kind"],"oc_form_entry_id"?: number | null,"person_id": string,"source"?: string,"status"?: Database["public"]['Enums']["request_status"],"team_id"?: string | null,"topic"?: string | null,"visibility"?: Database["public"]['Enums']["request_visibility"],"wants_call"?: boolean
                   }
                   Update: {
-                    "body"?: string | null,"case_id"?: string | null,"contact_pref"?: Database["public"]['Enums']["channel"] | null,"created_at"?: string,"id"?: string,"items"?: (string)[],"kind"?: Database["public"]['Enums']["request_kind"],"oc_form_entry_id"?: number | null,"person_id"?: string,"source"?: string,"status"?: Database["public"]['Enums']["request_status"],"team_id"?: string | null,"topic"?: string | null,"visibility"?: Database["public"]['Enums']["request_visibility"],"wants_call"?: boolean
+                    "body"?: string | null,"case_id"?: string | null,"contact_pref"?: Database["public"]['Enums']["channel"] | null,"created_at"?: string,"handled_at"?: string | null,"id"?: string,"items"?: (string)[],"kind"?: Database["public"]['Enums']["request_kind"],"oc_form_entry_id"?: number | null,"person_id"?: string,"source"?: string,"status"?: Database["public"]['Enums']["request_status"],"team_id"?: string | null,"topic"?: string | null,"visibility"?: Database["public"]['Enums']["request_visibility"],"wants_call"?: boolean
                   }
                   Relationships: [
                     {
@@ -235,14 +235,14 @@ isOneToOne: false
                   ]
                 },"checkins": {
                   Row: {
-                    "created_at": string,"id": string,"note": string | null,"person_id": string,"score": number,"source": string,"wants_contact": boolean
+                    "created_at": string,"handled_at": string | null,"id": string,"note": string | null,"person_id": string,"score": number,"source": string,"wants_contact": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"note"?: string | null,"person_id": string,"score": number,"source"?: string,"wants_contact"?: boolean
+                    "created_at"?: string,"handled_at"?: string | null,"id"?: string,"note"?: string | null,"person_id": string,"score": number,"source"?: string,"wants_contact"?: boolean
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"note"?: string | null,"person_id"?: string,"score"?: number,"source"?: string,"wants_contact"?: boolean
+                    "created_at"?: string,"handled_at"?: string | null,"id"?: string,"note"?: string | null,"person_id"?: string,"score"?: number,"source"?: string,"wants_contact"?: boolean
                   }
                   Relationships: [
                     {
@@ -389,14 +389,14 @@ isOneToOne: true
                   ]
                 },"life_moments": {
                   Row: {
-                    "case_id": string | null,"created_at": string,"id": string,"moment_date": string,"note": string | null,"person_id": string,"remind_yearly": boolean,"share_with_church": boolean,"source": string,"status": string,"type": Database["public"]['Enums']["moment_type"],"who": string | null
+                    "case_id": string | null,"created_at": string,"handled_at": string | null,"id": string,"moment_date": string,"note": string | null,"person_id": string,"remind_yearly": boolean,"share_with_church": boolean,"source": string,"status": string,"type": Database["public"]['Enums']["moment_type"],"who": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "case_id"?: string | null,"created_at"?: string,"id"?: string,"moment_date": string,"note"?: string | null,"person_id": string,"remind_yearly"?: boolean,"share_with_church"?: boolean,"source"?: string,"status"?: string,"type": Database["public"]['Enums']["moment_type"],"who"?: string | null
+                    "case_id"?: string | null,"created_at"?: string,"handled_at"?: string | null,"id"?: string,"moment_date": string,"note"?: string | null,"person_id": string,"remind_yearly"?: boolean,"share_with_church"?: boolean,"source"?: string,"status"?: string,"type": Database["public"]['Enums']["moment_type"],"who"?: string | null
                   }
                   Update: {
-                    "case_id"?: string | null,"created_at"?: string,"id"?: string,"moment_date"?: string,"note"?: string | null,"person_id"?: string,"remind_yearly"?: boolean,"share_with_church"?: boolean,"source"?: string,"status"?: string,"type"?: Database["public"]['Enums']["moment_type"],"who"?: string | null
+                    "case_id"?: string | null,"created_at"?: string,"handled_at"?: string | null,"id"?: string,"moment_date"?: string,"note"?: string | null,"person_id"?: string,"remind_yearly"?: boolean,"share_with_church"?: boolean,"source"?: string,"status"?: string,"type"?: Database["public"]['Enums']["moment_type"],"who"?: string | null
                   }
                   Relationships: [
                     {
@@ -443,14 +443,14 @@ isOneToOne: false
                   ]
                 },"oc_webhook_events": {
                   Row: {
-                    "error": string | null,"event": string,"http_status": number,"id": number,"payload": NonNullable<Json>,"processed_at": string | null,"received_at": string,"status": string,"summary": string | null
+                    "attempts": number,"error": string | null,"event": string,"http_status": number,"id": number,"payload": NonNullable<Json>,"processed_at": string | null,"received_at": string,"status": string,"summary": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "error"?: string | null,"event": string,"http_status"?: number,"id"?: never,"payload": NonNullable<Json>,"processed_at"?: string | null,"received_at"?: string,"status"?: string,"summary"?: string | null
+                    "attempts"?: number,"error"?: string | null,"event": string,"http_status"?: number,"id"?: never,"payload": NonNullable<Json>,"processed_at"?: string | null,"received_at"?: string,"status"?: string,"summary"?: string | null
                   }
                   Update: {
-                    "error"?: string | null,"event"?: string,"http_status"?: number,"id"?: never,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"received_at"?: string,"status"?: string,"summary"?: string | null
+                    "attempts"?: number,"error"?: string | null,"event"?: string,"http_status"?: number,"id"?: never,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"received_at"?: string,"status"?: string,"summary"?: string | null
                   }
                   Relationships: [
                     

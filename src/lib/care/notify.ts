@@ -5,6 +5,7 @@ import type { Database } from '@/lib/database.types'
 import { CHURCH_TZ, addDays, daysBetween, dueLabel, fmtLong, todayISO } from '@/lib/dates'
 import { env } from '@/lib/env'
 import { sendEmail, sendSms, type DeliveryStatus } from '@/lib/messaging'
+import { SAFETY_REASON } from '@/lib/types'
 
 /**
  * Notifications to care leaders, by email (Resend) and, once Twilio is set up, by text.
@@ -14,12 +15,13 @@ import { sendEmail, sendSms, type DeliveryStatus } from '@/lib/messaging'
  *   - Sign-in reminder: leaders who hold open tasks but have never signed in, every `login_reminder_days`,
  *     on days they get no morning email (the morning email carries the same sign-in line).
  * Admins set the send time on Message templates. Every message is written to notification_log.
- * Private (sensitive) tasks never put the member's name or the task in a message.
+ * Private (sensitive) tasks never put the member's name or the task in a message. A pastor's call
+ * for a safety concern says URGENT, and still not who or why.
  */
 type Db = SupabaseClient<Database>
 type Kind = 'task_assigned' | 'daily_digest' | 'login_reminder'
 type Recipient = { personId: string; firstName: string | null; email: string | null; phone: string | null }
-type TaskLine = { id: string; title: string; due_on: string; sensitive: boolean; first: string | null }
+type TaskLine = { id: string; title: string; due_on: string; sensitive: boolean; first: string | null; urgent?: boolean }
 
 const LEADER_ROLES = new Set(['care_leader', 'staff', 'pastor'])
 
@@ -63,9 +65,13 @@ export function dueText(dueOn: string, today = todayISO()) {
   return `due ${label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : label}`
 }
 
+type SafetyFields = { task_type: string; escalation_level: number; case: { sensitive_reason: string | null } | null }
+/** The pastor's call that opens a safety case, not the follow-ups added to it later. */
+const isSafetyCall = (t: SafetyFields) => t.case?.sensitive_reason === SAFETY_REASON && t.task_type === 'call' && t.escalation_level === 4
+
 /** One line per task. A private task says only that it is private. */
 export function taskLine(t: TaskLine, today = todayISO()) {
-  const what = t.sensitive ? 'A private care task' : `${t.title}${t.first ? ` for ${t.first}` : ''}`
+  const what = t.urgent ? 'URGENT: a private call' : t.sensitive ? 'A private care task' : `${t.title}${t.first ? ` for ${t.first}` : ''}`
   return `• ${what} (${dueText(t.due_on, today)})`
 }
 
@@ -153,7 +159,7 @@ export async function notifyTaskAssigned(db: Db, taskId: string) {
   if (quietJobs.getStore()) return false
   const { data: task } = await db
     .from('tasks')
-    .select('id, title, due_on, status, sensitive, assignee_team_id, notified_at, person:people!tasks_person_id_fkey(first_name)')
+    .select('id, title, due_on, status, sensitive, assignee_team_id, notified_at, task_type, escalation_level, person:people!tasks_person_id_fkey(first_name), case:care_cases!tasks_case_id_fkey(sensitive_reason)')
     .eq('id', taskId)
     .single()
   if (!task?.assignee_team_id || task.notified_at) return false
@@ -164,8 +170,11 @@ export async function notifyTaskAssigned(db: Db, taskId: string) {
 
   const first = (task.person as { first_name: string | null } | null)?.first_name ?? null
   const line = taskLine({ id: task.id, title: task.title, due_on: task.due_on, sensitive: task.sensitive, first })
-  const subject = task.sensitive ? 'New private care task in KAM Care' : `New care task: ${task.title}${first ? ` for ${first}` : ''}`
-  const sms = task.sensitive
+  const urgent = isSafetyCall(task)
+  const subject = urgent ? 'URGENT: call needed today in KAM Care' : task.sensitive ? 'New private care task in KAM Care' : `New care task: ${task.title}${first ? ` for ${first}` : ''}`
+  const sms = urgent
+    ? `URGENT from KAM Care: someone needs a call from you today. Open it now: ${env.siteUrl}/leader`
+    : task.sensitive
     ? `KAM Care: a private care task was assigned to you. Open your tasks: ${env.siteUrl}/leader`
     : `KAM Care: ${task.title} for ${first ?? 'a member'}, ${dueText(task.due_on)}. Open your tasks: ${env.siteUrl}/leader`
 
@@ -173,7 +182,9 @@ export async function notifyTaskAssigned(db: Db, taskId: string) {
     recipients.map((r) =>
       deliver(
         db, 'task_assigned', r, [task.id], subject,
-        `${hello(r)}\n\nYou have a new care task in KAM Care:\n\n${line}\n\nOpen your tasks: ${env.siteUrl}/leader${FOOTER}`,
+        urgent
+          ? `${hello(r)}\n\nSomeone needs a call from you today. Please don’t wait.\n\nOpen it now to see who and why: ${env.siteUrl}/leader\n\nIf you can’t call today, ask another pastor to.${FOOTER}`
+          : `${hello(r)}\n\nYou have a new care task in KAM Care:\n\n${line}\n\nOpen your tasks: ${env.siteUrl}/leader${FOOTER}`,
         sms,
       ),
     ),
@@ -181,6 +192,20 @@ export async function notifyTaskAssigned(db: Db, taskId: string) {
   if (!results.some(Boolean)) return false
   await db.from('tasks').update({ notified_at: new Date().toISOString() }).eq('id', taskId)
   return true
+}
+
+/** Tries again with urgent safety alerts nobody received, because the email or text failed. */
+export async function resendSafetyAlerts(db: Db) {
+  const { data, error } = await db
+    .from('tasks')
+    .select('id, task_type, escalation_level, case:care_cases!tasks_case_id_fkey!inner(sensitive_reason, status)')
+    .is('notified_at', null).eq('status', 'due').eq('task_type', 'call').eq('escalation_level', 4)
+    .eq('case.sensitive_reason', SAFETY_REASON).eq('case.status', 'open')
+    .order('created_at').limit(50)
+  if (error) throw error
+  let sent = 0
+  for (const t of data) if (await notifyTaskAssigned(db, t.id)) sent++
+  return { waiting: data.length, sent }
 }
 
 // ─── Morning email ──────────────────────────────────────────────────────────
@@ -210,7 +235,7 @@ async function sendMorningEmails(db: Db, now: Date) {
 
   const { data: tasks, error } = await db
     .from('tasks')
-    .select('id, title, due_on, status, sensitive, assignee_team_id, created_at, notified_at, person:people!tasks_person_id_fkey(first_name)')
+    .select('id, title, due_on, status, sensitive, assignee_team_id, created_at, notified_at, task_type, escalation_level, person:people!tasks_person_id_fkey(first_name), case:care_cases!tasks_case_id_fkey(sensitive_reason)')
     .in('status', ['scheduled', 'due'])
     .not('assignee_team_id', 'is', null)
   if (error) throw error
@@ -221,7 +246,7 @@ async function sendMorningEmails(db: Db, now: Date) {
   const perPerson = new Map<string, { r: Recipient; tasks: DigestTask[] }>()
   for (const t of tasks) {
     const line: DigestTask = {
-      id: t.id, title: t.title, due_on: t.due_on, sensitive: t.sensitive, status: t.status,
+      id: t.id, title: t.title, due_on: t.due_on, sensitive: t.sensitive, status: t.status, urgent: isSafetyCall(t),
       first: (t.person as { first_name: string | null } | null)?.first_name ?? null,
       isNew: t.created_at >= since || (!!t.notified_at && t.notified_at >= since),
     }
@@ -300,7 +325,7 @@ async function sendMorningEmails(db: Db, now: Date) {
       (overdue.length ? `\n\nIf you can’t get to one, let the pastoral office know so it can be reassigned.` : '') +
       FOOTER
     const ids = [...overdue, ...dueToday, ...fresh, ...upcoming].map((t) => t.id)
-    if (await deliver(db, 'daily_digest', r, ids, `KAM Care: ${counts.join(', ')}`, text)) {
+    if (await deliver(db, 'daily_digest', r, ids, `${[...overdue, ...dueToday].some((t) => t.urgent) ? 'URGENT · ' : ''}KAM Care: ${counts.join(', ')}`, text)) {
       emails++
       for (const t of list) reached.add(t.id)
       for (const t of overdue) overdueReminded.add(t.id)

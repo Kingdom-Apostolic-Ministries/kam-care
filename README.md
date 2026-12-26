@@ -27,7 +27,7 @@ src/
     login/               member sign-in
     auth/callback        OAuth return → OneChurch matching → role home
     api/webhooks/onechurch/[token]/[event]   webhook receiver
-    api/cron/*           reconcile, engine, escalate, attendance
+    api/cron/*           reconcile, engine, escalate, attendance, retry
   lib/
     onechurch/           API client (rate limited) and sync
     care/engine.ts       signals → cases → tasks, playbooks, escalation, care scores
@@ -45,6 +45,7 @@ Rules live in the database (`supabase/migrations/*_security.sql`), so a bug in a
 - **Sensitive matters** marked *Pastors only* are invisible to staff and leaders. Every view is written to `access_log`.
 - **Giving**: only a pattern is kept (first gift, lapse, increase, recurring started or stopped). Amounts are read from OneChurch to compute it, then discarded. Only pastors can read patterns, and only for members who opted in. A lapse creates a care call, never a giving ask.
 - **Leaders** see a person's name and phone only while they hold an open task for them, and the task text, not the file. They log outcomes through a database function, not direct writes.
+- **Safety words** open an urgent, pastors-only case. Pastors edit the list on **Safety words** in the admin portal; the built-in list is in `src/lib/care/safety.ts`, and their changes are saved in `app_settings` under `safety_words`.
 - **Members** see only their own records. Their timeline shows friendly steps ("Deacon Hayes called you"), never internal notes.
 - **Sensitive matters never leave KAM Care.** Non-sensitive care touches can be written back to OneChurch as private Notes (toggle on the OneChurch connection page).
 - **Safety concerns** (words like "suicide" or "not safe at home", listed in `src/lib/care/safety.ts`) are checked in every member form and leader report. A match opens an urgent, pastors-only case for the Pastoral office, and the member sees 988 and 911 right away. Keep at least one pastor on the **Pastoral office** care team: they get the texts for these and for "Needs a pastor".
@@ -58,6 +59,7 @@ Requires Docker.
 npm install
 npm run db:start      # local Supabase (first run pulls images)
 npm run db:reset      # applies migrations + seed
+npm test              # needs local Supabase running; never emails, texts or calls OneChurch
 npm run dev           # http://localhost:3000
 ```
 
@@ -112,6 +114,7 @@ After changing a migration: `npm run db:reset && npm run db:types`.
    - `engine` at 6 AM Eastern: milestones, missed Sundays, shut-in visits, care scores
    - `escalate` hourly: new-task alerts, 48-hour escalation, and once a day at the chosen time, the morning email and sign-in reminders
    - `attendance` every 30 minutes: attendance in slices of 250 people
+   - `retry` every 10 minutes: member check-ins and requests the care engine didn't finish, urgent safety alerts that didn't send, and OneChurch deliveries that failed
 
 ### 3. OneChurch
 

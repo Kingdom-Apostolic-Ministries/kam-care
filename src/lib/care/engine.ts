@@ -6,7 +6,8 @@ import { addDays, daysBetween, nextAnniversary, todayISO } from '@/lib/dates'
 import { fillTemplate } from '@/lib/messaging'
 import { notifyTaskAssigned } from './notify'
 import { addGriefFollowUps, runProactive } from './proactive'
-import { hasSafetyConcern } from './safety'
+import { hasSafetyConcern, type SafetyChoices } from './safety'
+import { safetyWords } from './safety-words'
 
 /**
  * The care engine turns signals into care cases and follow-up tasks.
@@ -30,9 +31,9 @@ const SENSITIVE_RULES: { re: RegExp; reason: string; moment?: MomentType }[] = [
   { re: /\b(court|arrest\w*|jail|lawyer|legal)\b/i, reason: 'Legal' },
 ]
 
-export function classifyNote(note: string | null | undefined) {
+export function classifyNote(note: string | null | undefined, words: SafetyChoices) {
   if (!note) return { safety: false as const }
-  if (hasSafetyConcern(note)) return { safety: true as const, reason: 'Safety concern' }
+  if (hasSafetyConcern(note, words)) return { safety: true as const, reason: 'Safety concern' }
   const rule = SENSITIVE_RULES.find((r) => r.re.test(note))
   return { safety: false as const, reason: rule?.reason, moment: rule?.moment }
 }
@@ -40,7 +41,9 @@ export function classifyNote(note: string | null | undefined) {
 // ─── Teams ──────────────────────────────────────────────────────────────────
 
 export async function teamBySlug(db: Db, slug: string) {
-  const { data } = await db.from('care_teams').select('id').eq('slug', slug).maybeSingle()
+  const { data, error } = await db.from('care_teams').select('id').eq('slug', slug).maybeSingle()
+  // Carrying on without the team would leave its tasks with nobody.
+  if (error) throw error
   return data?.id ?? null
 }
 
@@ -123,14 +126,21 @@ export type CaseInput = {
 
 /**
  * Opens a care case, or returns the person's existing open case with the same dedupe key.
- * A repeat signal can raise urgency but never lowers it.
+ * A repeat signal can raise urgency but never lowers it. If an earlier attempt was cut off after
+ * saving the case, this finishes its tasks and alerts.
  */
 export async function openCase(db: Db, input: CaseInput) {
   if (input.dedupeKey) {
-    const { data: existing } = await db.from('care_cases').select('id, urgency, status').eq('dedupe_key', input.dedupeKey).maybeSingle()
+    const { data: existing, error: readError } = await db.from('care_cases').select('id, urgency, status, tasks!tasks_case_id_fkey(id, status, notified_at)').eq('dedupe_key', input.dedupeKey).maybeSingle()
+    if (readError) throw readError
     if (existing) {
       if (existing.status === 'open' && URGENCY_RANK[input.urgency] > URGENCY_RANK[existing.urgency]) {
-        await db.from('care_cases').update({ urgency: input.urgency, why_flagged: input.whyFlagged, due_on: input.dueOn }).eq('id', existing.id)
+        const { error: raiseError } = await db.from('care_cases').update({ urgency: input.urgency, why_flagged: input.whyFlagged, due_on: input.dueOn }).eq('id', existing.id)
+        if (raiseError) throw raiseError
+      }
+      if (existing.status === 'open') {
+        if (!existing.tasks.length && input.tasks?.length) await addTasks(db, existing.id, input.personId, input.tasks, input.sensitive ?? false)
+        for (const t of existing.tasks) if (t.status === 'due' && !t.notified_at) await notifyTaskAssigned(db, t.id)
       }
       return { id: existing.id, created: false }
     }
@@ -323,7 +333,8 @@ async function suggestedText(db: Db, personId: string, teamId: string | null) {
 }
 
 export async function onCheckin(db: Db, checkinId: string) {
-  const { data: c } = await db.from('checkins').select('*').eq('id', checkinId).single()
+  const { data: c, error } = await db.from('checkins').select('*').eq('id', checkinId).maybeSingle()
+  if (error) throw error
   if (!c) return
   const { data: prev } = await db
     .from('checkins')
@@ -335,10 +346,11 @@ export async function onCheckin(db: Db, checkinId: string) {
     .maybeSingle()
   const labels = ['', 'Very hard', 'Hard', 'Okay', 'Good', 'Great']
   const drop = prev ? prev.score - c.score : 0
-  const cls = classifyNote(c.note)
+  const cls = classifyNote(c.note, await safetyWords(db))
   const quoted = c.note ? ` "${c.note.slice(0, 120)}"` : ''
 
-  await db.from('signals').insert({
+  await signalOnce(db, {
+    dedupe_key: `checkin:${c.id}`,
     person_id: c.person_id,
     kind: drop >= 2 ? 'checkin_drop' : 'checkin_low',
     summary: `Weekly check-in: ${labels[c.score]}.${quoted}`,
@@ -373,7 +385,8 @@ export async function onCheckin(db: Db, checkinId: string) {
     tasks.push({ title: 'Benevolence intake', subtitle: 'Holiday Assistance and Food Pantry eligibility', task_type: 'intake', team_id: await teamBySlug(db, 'benevolence-team'), due_on: addDays(today, 4) })
   }
 
-  await openCase(db, {
+  const open = await openCheckinCase(db, c, !!cls.reason)
+  const res = await openCase(db, {
     personId: c.person_id,
     whyFlagged: why,
     urgency,
@@ -390,9 +403,37 @@ export async function onCheckin(db: Db, checkinId: string) {
     ownerTeamId: team,
     dueOn: today,
     momentType: cls.moment ?? null,
-    dedupeKey: `checkin:${c.person_id}:${today.slice(0, 7)}`,
+    dedupeKey: open?.dedupe_key ?? `checkin:${c.id}`,
     tasks,
   })
+  // The case was already open, so nobody has been told about this check-in yet.
+  if (open && (urgency === 'urgent' || c.wants_contact)) {
+    await addTasks(db, res.id, c.person_id, [{ title: 'Checked in again · reach out today', subtitle: c.wants_contact ? 'Asked for someone to reach out' : `Weekly check-in: ${labels[c.score]}`,
+      task_type: 'call', team_id: team, due_on: today, instructions: 'Check in. Offer prayer. Listen first.' }], open.sensitive || !!cls.reason)
+    // A snoozed case would stay hidden from the care queue.
+    const { error: wakeError } = await db.from('care_cases').update({ snoozed_until: null }).eq('id', res.id)
+    if (wakeError) throw wakeError
+  }
+}
+
+/**
+ * This month's check-in case that is still open, which a repeat check-in joins. Null once staff
+ * have closed it, so the next hard check-in opens a new one. A private matter only joins a case
+ * that is already for pastors only.
+ */
+async function openCheckinCase(db: Db, c: { id: string; person_id: string }, isPrivate: boolean) {
+  let query = db.from('care_cases').select('dedupe_key, sensitive').eq('person_id', c.person_id).eq('status', 'open')
+    .like('dedupe_key', 'checkin:%').neq('dedupe_key', `checkin:${c.id}`).gte('opened_at', `${todayISO().slice(0, 7)}-01`)
+  if (isPrivate) query = query.eq('sensitive', true).eq('sensitive_visibility', 'pastors')
+  const { data, error } = await query.order('opened_at', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw error
+  return data
+}
+
+/** Adds to a person's history once, even when the engine runs again for the same thing. */
+async function signalOnce(db: Db, signal: Database['public']['Tables']['signals']['Insert'] & { dedupe_key: string }) {
+  const { error } = await db.from('signals').upsert(signal, { onConflict: 'dedupe_key', ignoreDuplicates: true })
+  if (error) throw error
 }
 
 const SAFETY_WHERE: Record<string, string> = {
@@ -402,11 +443,12 @@ const SAFETY_WHERE: Record<string, string> = {
 const PASTOR_FIRST = 'Check with the pastoral office before reaching out.'
 
 export async function onCareRequest(db: Db, requestId: string) {
-  const { data: r } = await db.from('care_requests').select('*').eq('id', requestId).single()
+  const { data: r, error } = await db.from('care_requests').select('*').eq('id', requestId).maybeSingle()
+  if (error) throw error
   if (!r || r.case_id) return
   const today = todayISO()
   const { data: person } = await db.from('people').select('campus_id, first_name').eq('id', r.person_id).single()
-  const cls = classifyNote(r.body)
+  const cls = classifyNote(r.body, await safetyWords(db))
   let result: { id: string } | null = null
 
   // Whatever they came to ask for, a safety concern goes to a pastor today.
@@ -416,10 +458,10 @@ export async function onCareRequest(db: Db, requestId: string) {
 
   if (safety && (r.kind === 'prayer' || r.kind === 'pastor_call')) {
     // The pastor's call answers these requests too. A second, less private case would only repeat them.
-    if (r.kind === 'prayer') await db.from('signals').insert({ person_id: r.person_id, kind: 'prayer_request', summary: 'Prayer request', source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'urgent', pastors_only: true })
+    if (r.kind === 'prayer') await signalOnce(db, { dedupe_key: `request:${r.id}`, person_id: r.person_id, kind: 'prayer_request', summary: 'Prayer request', source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'urgent', pastors_only: true })
     result = safety
   } else if (r.kind === 'prayer') {
-    await db.from('signals').insert({ person_id: r.person_id, kind: 'prayer_request', summary: `Prayer request: ${r.topic ?? 'general'}`, source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'normal', pastors_only: r.visibility === 'pastors' })
+    await signalOnce(db, { dedupe_key: `request:${r.id}`, person_id: r.person_id, kind: 'prayer_request', summary: `Prayer request: ${r.topic ?? 'general'}`, source: r.source === 'onechurch_form' ? 'OneChurch website form' : 'Member portal', severity: 'normal', pastors_only: r.visibility === 'pastors' })
     const serious = !!cls.moment || r.wants_call || r.topic === 'Grief' || r.topic === 'Health'
     // Pastors-only prayers are followed up by the pastoral office, not the person's usual care leader.
     // That includes website forms for now: they are always saved as pastors-only, though nobody chose it.
@@ -472,11 +514,15 @@ export async function onCareRequest(db: Db, requestId: string) {
     })
   }
 
-  if (result) await db.from('care_requests').update({ case_id: result.id }).eq('id', r.id)
+  if (result) {
+    const { error: linkError } = await db.from('care_requests').update({ case_id: result.id }).eq('id', r.id)
+    if (linkError) throw linkError
+  }
 }
 
 export async function onLifeMoment(db: Db, momentId: string) {
-  const { data: m } = await db.from('life_moments').select('*, person:people!life_moments_person_id_fkey(first_name, last_name, household_id)').eq('id', momentId).single()
+  const { data: m, error } = await db.from('life_moments').select('*, person:people!life_moments_person_id_fkey(first_name, last_name, household_id)').eq('id', momentId).maybeSingle()
+  if (error) throw error
   if (!m || m.case_id) return
   const p = m.person as { first_name: string; last_name: string; household_id: string | null } | null
   const labels: Partial<Record<MomentType, string>> = {
@@ -484,13 +530,14 @@ export async function onLifeMoment(db: Db, momentId: string) {
     anniversary: 'anniversary', moved: 'new home', sickness: 'illness or surgery', bereavement: 'loss of a loved one',
     job_loss: 'job loss', work_anniversary: 'work anniversary', shut_in: 'shut-in visit', other: 'life moment',
   }
+  const words = await safetyWords(db)
   const source = m.source === 'portal' ? 'Member portal' : m.source === 'leader' ? 'Noticed by a care leader' : 'OneChurch profile'
-  await db.from('signals').insert({ person_id: m.person_id, kind: 'life_moment', summary: `Life moment: ${labels[m.type] ?? m.type}${m.who && !hasSafetyConcern(m.who) ? ` (${m.who})` : ''}`, source, severity: 'normal' })
+  await signalOnce(db, { dedupe_key: `moment:${m.id}`, person_id: m.person_id, kind: 'life_moment', summary: `Life moment: ${labels[m.type] ?? m.type}${m.who && !hasSafetyConcern(m.who, words) ? ` (${m.who})` : ''}`, source, severity: 'normal' })
   // Recurring dates (anniversaries, birthdays) may be stored with their original year.
   const recurring = ['anniversary', 'work_anniversary', 'birthday'].includes(m.type)
   const momentDate = recurring && m.moment_date < addDays(todayISO(), -7) ? nextAnniversary(m.moment_date).date : m.moment_date
   // A safety concern goes to a pastor on its own case; the note stays off the ordinary one.
-  const safety = hasSafetyConcern(`${m.who ?? ''} ${m.note ?? ''}`)
+  const safety = hasSafetyConcern(`${m.who ?? ''} ${m.note ?? ''}`, words)
   if (safety) {
     await openSafetyCase(db, { personId: m.person_id, where: m.source === 'leader' ? 'noticed by a care leader' : 'in a life moment they shared', note: m.note ?? m.who, dedupeKey: `safety-moment:${m.id}` })
   }
@@ -503,8 +550,11 @@ export async function onLifeMoment(db: Db, momentId: string) {
     dedupeKey: `moment:${m.id}`,
     householdLabel: p?.household_id && ['birth', 'bereavement', 'moved'].includes(m.type) ? `The ${p.last_name} family` : null,
   })
-  if (res) await db.from('life_moments').update({ case_id: res.id }).eq('id', m.id)
-  if (res?.created && m.type === 'bereavement') await addGriefFollowUps(db, res.id, m.person_id, m.moment_date)
+  if (!res) return
+  if (m.type === 'bereavement') await addGriefFollowUps(db, res.id, m.person_id, m.moment_date)
+  // Last, because a moment with a case counts as done and isn't picked up again.
+  const { error: linkError } = await db.from('life_moments').update({ case_id: res.id }).eq('id', m.id)
+  if (linkError) throw linkError
 }
 
 // ─── Daily run ──────────────────────────────────────────────────────────────
