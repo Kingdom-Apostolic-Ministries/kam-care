@@ -7,7 +7,7 @@ import { Logo, cx } from '@/components/ui'
 import { CHURCH_TZ, addDays, todayISO } from '@/lib/dates'
 import { CHECKIN_LABELS } from '@/lib/types'
 import { CrisisCard } from '@/components/crisis-help'
-import { hasSafetyConcern } from '@/lib/care/safety'
+import { memberNoteIsUnsafe } from '@/lib/care/safety-words'
 import { CheckinCard } from '../checkin-card'
 import { Inbox } from '@/app/_inbox/inbox'
 
@@ -53,7 +53,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
 
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
       <div className="space-y-5">
-      {recent && (recent.score === 1 || hasSafetyConcern(recent.note)) && <CrisisCard title="You don't have to carry this alone" />}
+      {recent && (recent.score === 1 || (await memberNoteIsUnsafe(recent.note))) && <CrisisCard title="You don't have to carry this alone" />}
       {sent === 'checkin' || recent ? (
         <section className="rounded-xl bg-navy-900 p-6 text-white" aria-live="polite">
           <p className="text-sm font-semibold tracking-[0.12em] text-gold-500 uppercase">Weekly check-in</p>
