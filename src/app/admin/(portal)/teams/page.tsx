@@ -12,7 +12,7 @@ import { AddLeader } from './add-leader'
 import { EditLeader } from './edit-leader'
 import { RemoveLeader } from './remove-leader'
 import { AddMember, RemoveMember } from './members'
-import { membersLocked } from '@/lib/care/team-members'
+import { membersLocked, teamLocked, teamRemovalLocked } from '@/lib/care/team-members'
 import { getAccess } from '@/lib/accounts'
 import { assignTask } from './actions'
 
@@ -126,15 +126,15 @@ export default async function TeamsPage() {
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
                         {t.kind === 'team' && <TeamMembers team={t} members={members.get(t.id) ?? []} locked={membersLocked(viewer.role, t)} />}
                         <div className="mt-1 flex items-center gap-4">
-                          <EditLeader
+                          {!teamLocked(viewer.role, t) && <EditLeader
                             team={t}
                             personId={t.person_id}
                             name={t.name}
                             access={(t.person_id && access.get(t.person_id)) || null}
                             isSelf={!!t.person_id && t.person_id === viewer.personId}
                             viewerIsPastor={viewer.role === 'pastor'}
-                          />
-                          <RemoveLeader teamId={t.id} name={t.name} openTasks={n} isTeam={t.kind === 'team'} />
+                          />}
+                          {!teamRemovalLocked(viewer.role, t) && <RemoveLeader teamId={t.id} name={t.name} openTasks={n} isTeam={t.kind === 'team'} />}
                         </div>
                       </th>
                       <td className="px-3 py-3.5">

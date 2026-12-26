@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifyTaskAssigned } from '@/lib/care/notify'
 import { getAccess, setAccess } from '@/lib/accounts'
-import { addTeamMember, removeTeamMember } from '@/lib/care/team-members'
+import { addTeamMember, removeTeamMember, teamLocked, teamRemovalLocked } from '@/lib/care/team-members'
 
 export type FormState = { ok?: boolean; error?: string; message?: string }
 
@@ -116,9 +116,11 @@ export async function updateLeader(_prev: FormState, formData: FormData): Promis
       const parsed = DetailsSchema.safeParse(fields)
       if (!parsed.success) return { error: issues(parsed.error) }
       const v = parsed.data
-      const { data: team, error } = await supabase.from('care_teams').select('kind, person_id').eq('id', teamId).eq('active', true).maybeSingle()
+      const { data: team, error } = await supabase.from('care_teams').select('slug, kind, person_id').eq('id', teamId).eq('active', true).maybeSingle()
       if (error) throw error
       if (!team) return { error: 'Leader not found.' }
+      const locked = teamLocked(viewer.role, team)
+      if (locked) return { error: locked }
       personId = team.kind === 'person' ? team.person_id : null
       saveDetails = async () => {
         const { data, error } = await supabase.from('care_teams').update({
@@ -171,9 +173,14 @@ export async function updateLeader(_prev: FormState, formData: FormData): Promis
  */
 export async function removeTeam(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
-    await assertStaff()
+    const viewer = await assertStaff()
     const id = uuid.parse(formData.get('teamId'))
     const supabase = await createClient()
+    const { data: current, error: findError } = await supabase.from('care_teams').select('slug').eq('id', id).maybeSingle()
+    if (findError) throw findError
+    if (!current) return { error: 'Leader not found.' }
+    const locked = teamRemovalLocked(viewer.role, current)
+    if (locked) return { error: locked }
     // User-scoped client: RLS confirms this viewer may change care teams.
     const { data: team, error } = await supabase.from('care_teams').update({ active: false, oc_group_id: null }).eq('id', id).select('name, person_id').maybeSingle()
     if (error) throw error

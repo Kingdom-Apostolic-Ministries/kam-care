@@ -6,12 +6,27 @@ type Db = SupabaseClient<Database>
 type Result = { ok?: true; error?: string }
 
 const OFFICE = 'pastoral-office'
-/** Members of these teams see pastors-only tasks, so only a pastor may change who is on them. */
+/**
+ * Members of these teams see pastors-only tasks, so only a pastor may change them or who is on them.
+ * The database enforces this too (private_care_teams migration); keep the two lists the same.
+ */
 const PASTORS_ONLY = new Set([OFFICE, 'counseling-services'])
+
+/** Why this viewer can't change a team, or null if they can. */
+export function teamLocked(role: string, team: { slug: string }) {
+  return PASTORS_ONLY.has(team.slug) && role !== 'pastor' ? 'Only pastors can change this team.' : null
+}
+
+/** Why this viewer can't remove a team, or null if they can. */
+export function teamRemovalLocked(role: string, team: { slug: string }) {
+  if (team.slug === OFFICE) return 'The pastoral office gets the safety alerts, so it can’t be removed.'
+  return teamLocked(role, team)
+}
 
 /** Why this viewer can't change a team's members, or null if they can. */
 export function membersLocked(role: string, team: { slug: string; oc_group_id: number | null }) {
-  if (PASTORS_ONLY.has(team.slug) && role !== 'pastor') return 'Only pastors can change who is on this team.'
+  const locked = teamLocked(role, team)
+  if (locked) return locked
   // The sync mirrors the group, so a change made here would be undone.
   if (team.oc_group_id !== null) return 'This team follows a OneChurch group. Change its members in OneChurch.'
   return null
