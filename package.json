@@ -11,7 +11,8 @@
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/lib/database.types.ts",
-    "db:push": "supabase db push"
+    "db:push": "supabase db push",
+    "test": "vitest run"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -35,6 +36,7 @@
     "supabase": "^2.122.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vercel": "^65.2.0"
+    "vercel": "^65.2.0",
+    "vitest": "^4.0.18"
   }
 }

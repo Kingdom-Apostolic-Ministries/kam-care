@@ -13,7 +13,8 @@ import { WEBHOOK_EVENTS } from './types'
 
 type OcGroup = { id: number; name: string; members?: number; active?: boolean; managedBy?: { id: number; name?: string | null } | null; category?: { name?: string | null } | null }
 type OcGroupMember = { id: number; person: number }
-import { onCareRequest, openCase, suggestTeam } from '@/lib/care/engine'
+import { openCase, suggestTeam } from '@/lib/care/engine'
+import { runIntake } from '@/lib/care/intake'
 import { onPersonSynced } from '@/lib/care/proactive'
 
 type Db = SupabaseClient<Database>
@@ -346,7 +347,7 @@ export async function handleFormEntry(db: Db, formId: number, entryId: number) {
     .single()
   if (error?.code === '23505') return 'Already received'
   if (error) throw error
-  await onCareRequest(db, req.id)
+  await runIntake(db, 'care_requests', req.id)
   return 'Prayer form → care task'
 }
 
@@ -358,7 +359,7 @@ export async function handleConnection(db: Db, connectionId: number) {
   const { data: person } = await db.from('people').select('campus_id, first_name').eq('id', personId).single()
   const team = await suggestTeam(db, { campusId: person?.campus_id, tags: ['new guests'] })
   const today = todayISO()
-  await db.from('signals').insert({ person_id: personId, kind: 'guest_visit', summary: `New guest connection${c.type?.name ? `: ${c.type.name}` : ''}`, source: 'OneChurch connections' })
+  await db.from('signals').upsert({ dedupe_key: `connection:${connectionId}`, person_id: personId, kind: 'guest_visit', summary: `New guest connection${c.type?.name ? `: ${c.type.name}` : ''}`, source: 'OneChurch connections' }, { onConflict: 'dedupe_key', ignoreDuplicates: true })
   await openCase(db, {
     personId, whyFlagged: `New guest${c.type?.name ? ` (${c.type.name})` : ''}.`, urgency: 'normal', channels: ['text'], actionTitle: 'Text',
     actionDetail: 'Welcome text; invite to Become a Member class; share Plan Your Visit.', ownerTeamId: team?.id, dueOn: addDays(today, 2),
@@ -444,6 +445,33 @@ export async function processWebhook(db: Db, event: WebhookEvent | string, paylo
     default:
       return 'Event not used by KAM Care'
   }
+}
+
+/** At one try every 10 minutes, about 8 hours: enough to outlast a OneChurch outage. */
+const MAX_WEBHOOK_ATTEMPTS = 48
+
+/** Tries again with OneChurch deliveries from the last 3 days that failed or were cut off partway. */
+export async function retryFailedWebhooks(db: Db) {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const { data, error } = await db.from('oc_webhook_events').select('id, event, payload, attempts')
+    .in('status', ['failed', 'received']).lt('attempts', MAX_WEBHOOK_ATTEMPTS).lt('received_at', ago(5)).gte('received_at', ago(3 * 24 * 60))
+    .order('attempts').order('received_at').limit(25)
+  if (error) throw error
+  const stats = { retried: 0, failed: 0 }
+  for (const row of data) {
+    const attempts = row.attempts + 1
+    const processed_at = new Date().toISOString()
+    try {
+      const summary = await processWebhook(db, row.event, row.payload)
+      await db.from('oc_webhook_events').update({ status: 'processed', summary, error: null, attempts, processed_at }).eq('id', row.id)
+      stats.retried++
+    } catch (e) {
+      console.error('[onechurch webhook] retry failed', row.event, e)
+      await db.from('oc_webhook_events').update({ status: 'failed', error: errorText(e).slice(0, 500), attempts, processed_at }).eq('id', row.id)
+      stats.failed++
+    }
+  }
+  return stats
 }
 
 export async function registerWebhooks(db: Db) {

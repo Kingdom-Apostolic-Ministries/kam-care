@@ -7,7 +7,7 @@ import { requireMember } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { hasSafetyConcern } from '@/lib/care/safety'
-import { onCareRequest, onCheckin, onLifeMoment } from '@/lib/care/engine'
+import { runIntake } from '@/lib/care/intake'
 import type { Channel, Insert, MomentType } from '@/lib/types'
 
 const text = (fd: FormData, k: string, max = 2000) => {
@@ -18,7 +18,7 @@ const text = (fd: FormData, k: string, max = 2000) => {
 /** Back to "My requests". Adds crisis numbers when the note suggests someone isn't safe. */
 const sentPath = (what: string, note: string | null) => `/requests?sent=${what}${hasSafetyConcern(note) ? '&support=1' : ''}`
 
-/** Runs the care engine after the response is sent, so members never wait on it. */
+/** Runs after the response is sent, so members never wait on it. If the care engine fails, the retry job picks it up. */
 function runLater(fn: () => Promise<unknown>) {
   after(() => fn().catch((e) => console.error('[care-engine]', e)))
 }
@@ -34,7 +34,7 @@ export async function submitCheckin(formData: FormData) {
     .select('id')
     .single()
   if (error) throw error
-  runLater(() => onCheckin(createAdminClient(), data.id))
+  runLater(() => runIntake(createAdminClient(), 'checkins', data.id))
   redirect('/home?sent=checkin')
 }
 
@@ -58,7 +58,7 @@ async function createRequest(row: {
     .select('id')
     .single()
   if (error) throw error
-  runLater(() => onCareRequest(createAdminClient(), data.id))
+  runLater(() => runIntake(createAdminClient(), 'care_requests', data.id))
 }
 
 export async function submitPrayer(formData: FormData) {
@@ -128,7 +128,7 @@ export async function submitMoment(formData: FormData) {
     .select('id')
     .single()
   if (error) throw error
-  runLater(() => onLifeMoment(createAdminClient(), data.id))
+  runLater(() => runIntake(createAdminClient(), 'life_moments', data.id))
   redirect(sentPath('moment', `${formData.get('who') ?? ''} ${formData.get('note') ?? ''}`))
 }
 

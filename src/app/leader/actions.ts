@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { writeTouchToOneChurch } from '@/lib/onechurch/sync'
 import type { Channel, MomentType, TaskOutcome } from '@/lib/types'
-import { handToPastor, onLifeMoment } from '@/lib/care/engine'
+import { handToPastor } from '@/lib/care/engine'
+import { runIntake } from '@/lib/care/intake'
 import { todayISO } from '@/lib/dates'
 
 const OUTCOMES: TaskOutcome[] = ['reached', 'left_message', 'needs_pastor']
@@ -127,6 +128,6 @@ export async function reportNoticed(_prev: NoticedState, formData: FormData): Pr
     .select('id')
     .single()
   if (error) return { error: 'Could not save that. Please try again.' }
-  after(() => onLifeMoment(createAdminClient(), data.id).catch((e) => console.error('[care-engine]', e)))
+  after(() => runIntake(createAdminClient(), 'life_moments', data.id).catch((e) => console.error('[care-engine]', e)))
   return { ok: true }
 }

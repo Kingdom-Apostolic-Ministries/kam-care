@@ -27,7 +27,7 @@ src/
     login/               member sign-in
     auth/callback        OAuth return → OneChurch matching → role home
     api/webhooks/onechurch/[token]/[event]   webhook receiver
-    api/cron/*           reconcile, engine, escalate, attendance
+    api/cron/*           reconcile, engine, escalate, attendance, retry
   lib/
     onechurch/           API client (rate limited) and sync
     care/engine.ts       signals → cases → tasks, playbooks, escalation, care scores
@@ -58,6 +58,7 @@ Requires Docker.
 npm install
 npm run db:start      # local Supabase (first run pulls images)
 npm run db:reset      # applies migrations + seed
+npm test              # needs local Supabase running; never emails, texts or calls OneChurch
 npm run dev           # http://localhost:3000
 ```
 
@@ -112,6 +113,7 @@ After changing a migration: `npm run db:reset && npm run db:types`.
    - `engine` at 6 AM Eastern: milestones, missed Sundays, shut-in visits, care scores
    - `escalate` hourly: new-task alerts, 48-hour escalation, and once a day at the chosen time, the morning email and sign-in reminders
    - `attendance` every 30 minutes: attendance in slices of 250 people
+   - `retry` every 10 minutes: member check-ins and requests the care engine didn't finish, and OneChurch deliveries that failed
 
 ### 3. OneChurch
 
