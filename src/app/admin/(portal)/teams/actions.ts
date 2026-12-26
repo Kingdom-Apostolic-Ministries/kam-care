@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { assertStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { notifyTaskAssigned } from '@/lib/care/notify'
+import { notifyTaskAssigned, reassignLateTask } from '@/lib/care/notify'
+import { chooseMembershipPastor, switchCampus } from '@/lib/care/membership-pastor'
 import { getAccess, setAccess } from '@/lib/accounts'
 import { addTeamMember, removeTeamMember, teamLocked, teamRemovalLocked } from '@/lib/care/team-members'
 
@@ -224,4 +225,41 @@ export async function addMember(_prev: FormState, formData: FormData) {
 
 export async function removeMember(_prev: FormState, formData: FormData) {
   return changeMember(removeTeamMember, formData)
+}
+
+async function changeEscalation(change: (role: string) => Promise<FormState>): Promise<FormState> {
+  try {
+    const viewer = await assertStaff()
+    const result = await change(viewer.role)
+    if (result.ok) revalidatePath('/admin/teams')
+    return result
+  } catch (e) {
+    console.error('[care teams] membership pastor change failed', e)
+    return { error: 'That didn’t save. Refresh the page and try again.' }
+  }
+}
+
+const campusId = z.string().min(1).max(60)
+
+export async function setMembershipPastor(_prev: FormState, formData: FormData) {
+  return changeEscalation((role) => chooseMembershipPastor(createAdminClient(), role, campusId.parse(formData.get('campusId')), uuid.parse(formData.get('personId'))))
+}
+
+export async function setCampusEscalation(_prev: FormState, formData: FormData) {
+  return changeEscalation((role) => switchCampus(createAdminClient(), role, campusId.parse(formData.get('campusId')), formData.get('on') === 'yes'))
+}
+
+export async function reassignLate(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    await assertStaff()
+    // User-scoped client: RLS decides whether this person may change the task.
+    const result = await reassignLateTask(
+      await createClient(), uuid.parse(formData.get('taskId')), uuid.parse(formData.get('teamId')), z.iso.date().parse(formData.get('dueOn')), createAdminClient(),
+    )
+    if (result.ok) for (const p of ['/admin/teams/late', '/admin/teams', '/admin']) revalidatePath(p)
+    return result
+  } catch (e) {
+    console.error('[late tasks] reassign failed', e)
+    return { error: 'That didn’t save. Refresh the page and try again.' }
+  }
 }

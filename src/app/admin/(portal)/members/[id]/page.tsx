@@ -232,7 +232,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                       {t.due_on < today ? <Pill tone="bad">{dueLabel(t.due_on)}</Pill>
                         : t.status === 'due' ? <Pill tone="bad">Due today</Pill>
                           : <Pill tone="navy">Scheduled</Pill>}
-                      {t.escalation_level > 1 && <span className="mt-1 block text-xs text-high">Escalated · step {t.escalation_level}</span>}
+                      {t.escalation_level > 1 && <span className="mt-1 block text-xs text-high">Level 2</span>}
                     </span>
                   </li>
                 ))}

@@ -649,6 +649,15 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"membership_pastors": {
+                  Row: { "active": boolean,"campus_id": string,"person_id": string | null,"updated_at": string }
+                  ComputedFields: never
+                  Insert: { "active"?: boolean,"campus_id": string,"person_id"?: string | null,"updated_at"?: string }
+                  Update: { "active"?: boolean,"campus_id"?: string,"person_id"?: string | null,"updated_at"?: string }
+                  Relationships: [
+                    { foreignKeyName: "membership_pastors_campus_id_fkey"; columns: ["campus_id"]; isOneToOne: true; referencedRelation: "campuses"; referencedColumns: ["id"] },
+                    { foreignKeyName: "membership_pastors_person_id_fkey"; columns: ["person_id"]; isOneToOne: false; referencedRelation: "people"; referencedColumns: ["id"] }
+                  ]
                 },"notification_log": {
                   Row: {
                     "channel": string,"id": number,"kind": string,"person_id": string | null,"sent_at": string,"status": string,"task_ids": string[]

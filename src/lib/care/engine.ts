@@ -5,6 +5,7 @@ import { SAFETY_REASON, type Channel, type MomentType, type PlaybookStep, type U
 import { addDays, daysBetween, nextAnniversary, todayISO } from '@/lib/dates'
 import { fillTemplate } from '@/lib/messaging'
 import { notifyTaskAssigned } from './notify'
+import { levelTwoTasks, membershipPastorTeam, SAFETY_CALL_LEVEL } from '@/lib/care/membership-pastor'
 import { addGriefFollowUps, runProactive } from './proactive'
 import { hasSafetyConcern, type SafetyChoices } from './safety'
 import { safetyWords } from './safety-words'
@@ -220,7 +221,7 @@ export async function addTasks(db: Db, caseId: string | null, personId: string, 
 
 /**
  * Someone may be in danger. Opens an urgent, pastors-only case with a call due today for the
- * pastoral office, at the top escalation step. `where` reads as "in weekly check-in".
+ * pastoral office, straight at level 2. `where` reads as "in weekly check-in".
  */
 export async function openSafetyCase(db: Db, opts: { personId: string; where: string; note: string | null; dedupeKey: string; flaggedBy?: string | null }) {
   const today = todayISO()
@@ -240,7 +241,7 @@ export async function openSafetyCase(db: Db, opts: { personId: string; where: st
     dueOn: today,
     dedupeKey: opts.dedupeKey,
     flaggedBy: opts.flaggedBy,
-    tasks: [{ title: 'Pastor call · safety concern', task_type: 'call', team_id: office, due_on: today, escalation_level: 4 }],
+    tasks: [{ title: 'Pastor call · safety concern', task_type: 'call', team_id: office, due_on: today, escalation_level: SAFETY_CALL_LEVEL }],
   })
   if (res.created) {
     await db.from('signals').insert({ person_id: opts.personId, kind: 'safety', summary: 'Safety concern raised', source: 'Care engine', severity: 'urgent', pastors_only: true })
@@ -249,17 +250,17 @@ export async function openSafetyCase(db: Db, opts: { personId: string; where: st
 }
 
 /**
- * A leader tapped "Needs a pastor". Gives the pastoral office its own task, due today, and texts
- * them, so the handoff reaches a person rather than only changing the leader's task.
+ * A leader tapped "Needs a pastor". Gives the campus's membership pastor (or the pastoral office,
+ * where that's switched off) their own task, due today, and alerts them, so the handoff reaches a person rather than only changing the leader's task.
  */
 export async function handToPastor(db: Db, taskId: string, by: { name: string; userId: string }) {
-  const { data: t } = await db.from('tasks').select('id, title, case_id, person_id, sensitive').eq('id', taskId).single()
+  const { data: t } = await db.from('tasks').select('id, title, case_id, person_id, sensitive, assignee_team_id').eq('id', taskId).single()
   if (!t) throw new Error('Task not found')
-  const office = await teamBySlug(db, 'pastoral-office')
+  const pastor = (await membershipPastorTeam(db, t.person_id, t, by.userId)) ?? (await teamBySlug(db, 'pastoral-office'))
   const today = todayISO()
   const task: TaskInput = {
     title: 'Pastor follow-up', subtitle: `Asked for by ${by.name}`, instructions: `${by.name} was working on "${t.title}" and asked for a pastor to step in. Talk with them first.`,
-    task_type: 'call', team_id: office, due_on: today, escalation_level: 2,
+    task_type: 'call', team_id: pastor, due_on: today, escalation_level: 2,
   }
   if (t.case_id) {
     await addTasks(db, t.case_id, t.person_id, [task], t.sensitive, by.userId)
@@ -270,7 +271,7 @@ export async function handToPastor(db: Db, taskId: string, by: { name: string; u
   const res = await openCase(db, {
     personId: t.person_id, whyFlagged: `${by.name} asked for a pastor while working on "${t.title}".`, urgency: 'urgent',
     sensitive: true, sensitiveReason: 'Pastoral conversation', sensitiveVisibility: 'pastors_and_staff',
-    channels: ['call'], actionTitle: 'Call', actionDetail: `Talk with ${by.name} first, then call.`, ownerTeamId: office, dueOn: today,
+    channels: ['call'], actionTitle: 'Call', actionDetail: `Talk with ${by.name} first, then call.`, ownerTeamId: pastor, dueOn: today,
     dedupeKey: `handoff:${t.id}`, flaggedBy: by.userId, tasks: [task],
   })
   // Link the leader's task, so the handoff shows on the case.
@@ -687,25 +688,13 @@ export async function promoteDueTasks(db: Db) {
   return data?.length ?? 0
 }
 
-/** A task 48h overdue moves up one level: leader → campus pastor → associate pastor → senior pastor. */
+/** Moves tasks from the care team (level 1) to the membership pastor (level 2), where the campus is switched on. */
 export async function escalateOverdue(db: Db) {
-  const hours = await setting(db, 'escalate_after_hours', 48)
-  const cutoffDate = addDays(todayISO(), -Math.ceil(hours / 24))
-  const cutoffTs = new Date(Date.now() - hours * 3_600_000).toISOString()
-  const { data } = await db
-    .from('tasks')
-    .select('id, escalation_level, escalated_at')
-    .in('status', ['scheduled', 'due'])
-    .lt('due_on', cutoffDate)
-    .lt('escalation_level', 4)
-  let moved = 0
-  for (const t of data ?? []) {
-    if (t.escalated_at && t.escalated_at > cutoffTs) continue
-    // nudged_at clears so the assignee gets one more overdue reminder at the new step.
-    await db.from('tasks').update({ escalation_level: t.escalation_level + 1, escalated_at: new Date().toISOString(), nudged_at: null }).eq('id', t.id)
-    moved++
-  }
-  return moved
+  const ids = (await levelTwoTasks(db)).filter((t) => t.level === 1).map((t) => t.id)
+  if (!ids.length) return 0
+  const { error } = await db.from('tasks').update({ escalation_level: 2, escalated_at: new Date().toISOString() }).in('id', ids)
+  if (error) throw error
+  return ids.length
 }
 
 /**

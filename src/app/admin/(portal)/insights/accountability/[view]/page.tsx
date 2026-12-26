@@ -19,7 +19,7 @@ const VIEWS: Record<View | typeof GRIEF, { title: string; about: string; now?: b
   overdue: { title: 'Overdue tasks', about: 'Past their due date and not finished', now: true },
   unassigned: { title: 'Unassigned tasks', about: 'No leader has these yet', now: true },
   'with-pastor': { title: 'Waiting on a pastor', about: 'A leader asked for a pastor to step in', now: true },
-  escalated: { title: 'Escalated tasks', about: 'Moved up a level after going overdue' },
+  escalated: { title: 'Escalated tasks', about: 'Went to the membership pastor after running late' },
   late: { title: 'Not done on time', about: 'Finished after the due date, or still overdue' },
   'not-logged': { title: 'Not logged by the leader', about: 'Marked done by someone else' },
   'no-first-touch': { title: 'No first touch', about: `Open over ${FIRST_TOUCH_GOAL_H} hours with no contact logged`, now: true },
@@ -115,7 +115,7 @@ async function taskItems(sb: Sb, ids: string[]): Promise<Item[]> {
     return {
       id: t.id, personId: t.person_id, name: nameOf(t.person)?.display_name ?? 'Member',
       what: `${t.title} · ${nameOf(t.team)?.name ?? 'Unassigned'}`,
-      tag: t.escalation_level > 1 && <Pill tone="warn">Step {t.escalation_level}</Pill>,
+      tag: t.escalation_level > 1 && <Pill tone="warn">Level 2</Pill>,
       note: done ? `Due ${day(t.due_on)}${t.completed_at ? `, done ${day(t.completed_at)}` : ''}` : dueLabel(t.due_on, today),
       bad: !done && t.due_on < today, sort: t.due_on,
     }

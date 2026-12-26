@@ -6,6 +6,8 @@ import { CHURCH_TZ, addDays, daysBetween, dueLabel, fmtLong, todayISO } from '@/
 import { env } from '@/lib/env'
 import { sendEmail, sendSms, type DeliveryStatus } from '@/lib/messaging'
 import { SAFETY_REASON } from '@/lib/types'
+import { isSafetyCall, levelTwoTasks, membershipPastors, SAFETY_CALL_LEVEL } from '@/lib/care/membership-pastor'
+import { personRecipients, teamRecipients, type Recipient } from '@/lib/care/recipients'
 
 /**
  * Notifications to care leaders, by email (Resend) and, once Twilio is set up, by text.
@@ -14,13 +16,14 @@ import { SAFETY_REASON } from '@/lib/types'
  *     overdue, due today, new and upcoming tasks. Sent only when something needs action.
  *   - Sign-in reminder: leaders who hold open tasks but have never signed in, every `login_reminder_days`,
  *     on days they get no morning email (the morning email carries the same sign-in line).
+ *   - Membership pastor email: with the morning emails, each campus's level 2 tasks in one email to its
+ *     membership pastor, where that campus is switched on (membership-pastor.ts).
  * Admins set the send time on Message templates. Every message is written to notification_log.
  * Private (sensitive) tasks never put the member's name or the task in a message. A pastor's call
  * for a safety concern says URGENT, and still not who or why.
  */
 type Db = SupabaseClient<Database>
-type Kind = 'task_assigned' | 'daily_digest' | 'login_reminder'
-type Recipient = { personId: string; firstName: string | null; email: string | null; phone: string | null }
+type Kind = 'task_assigned' | 'daily_digest' | 'login_reminder' | 'membership_pastor'
 type TaskLine = { id: string; title: string; due_on: string; sensitive: boolean; first: string | null; urgent?: boolean }
 
 const LEADER_ROLES = new Set(['care_leader', 'staff', 'pastor'])
@@ -46,13 +49,12 @@ export async function notificationSettings(db: Db) {
   const { data } = await db
     .from('app_settings')
     .select('key, value')
-    .in('key', ['notify_send_hour', 'login_reminder_days', 'escalate_after_hours', DAILY_MARKER])
+    .in('key', ['notify_send_hour', 'login_reminder_days', DAILY_MARKER])
   const v = new Map((data ?? []).map((r) => [r.key, r.value]))
   const num = (k: string, d: number) => (typeof v.get(k) === 'number' ? (v.get(k) as number) : d)
   return {
     sendHour: num('notify_send_hour', DEFAULT_SEND_HOUR),
     loginReminderDays: num('login_reminder_days', 7),
-    escalateAfterHours: num('escalate_after_hours', 48),
     lastSentOn: typeof v.get(DAILY_MARKER) === 'string' ? (v.get(DAILY_MARKER) as string) : null,
   }
 }
@@ -65,10 +67,6 @@ export function dueText(dueOn: string, today = todayISO()) {
   return `due ${label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : label}`
 }
 
-type SafetyFields = { task_type: string; escalation_level: number; case: { sensitive_reason: string | null } | null }
-/** The pastor's call that opens a safety case, not the follow-ups added to it later. */
-const isSafetyCall = (t: SafetyFields) => t.case?.sensitive_reason === SAFETY_REASON && t.task_type === 'call' && t.escalation_level === 4
-
 /** One line per task. A private task says only that it is private. */
 export function taskLine(t: TaskLine, today = todayISO()) {
   const what = t.urgent ? 'URGENT: a private call' : t.sensitive ? 'A private care task' : `${t.title}${t.first ? ` for ${t.first}` : ''}`
@@ -77,43 +75,6 @@ export function taskLine(t: TaskLine, today = todayISO()) {
 
 const FOOTER = '\n\nYou’re getting this because you serve on a KAM Care team.'
 const hello = (r: Recipient) => `Hi${r.firstName ? ` ${r.firstName}` : ''},`
-
-/** The people behind each care team: the leader of a one-person entry, or a team's members. */
-async function teamRecipients(db: Db, teamIds: string[]): Promise<Map<string, Recipient[]>> {
-  const out = new Map<string, Recipient[]>()
-  const ids = [...new Set(teamIds)]
-  if (!ids.length) return out
-  const [{ data: teams, error: teamError }, { data: members, error: memberError }] = await Promise.all([
-    db.from('care_teams').select('id, person_id').in('id', ids),
-    db.from('care_team_members').select('team_id, person_id').in('team_id', ids),
-  ])
-  if (teamError) throw teamError
-  if (memberError) throw memberError
-
-  const byTeam = new Map<string, Set<string>>()
-  const add = (teamId: string, personId: string | null) => {
-    if (!personId) return
-    if (!byTeam.has(teamId)) byTeam.set(teamId, new Set())
-    byTeam.get(teamId)!.add(personId)
-  }
-  for (const t of teams ?? []) add(t.id, t.person_id)
-  for (const m of members ?? []) add(m.team_id, m.person_id)
-
-  const personIds = [...new Set([...byTeam.values()].flatMap((s) => [...s]))]
-  if (!personIds.length) return out
-  const { data: people, error } = await db
-    .from('people')
-    .select('id, first_name, email, phone, archived, deceased')
-    .in('id', personIds)
-  if (error) throw error
-  const person = new Map(
-    (people ?? [])
-      .filter((p) => !p.archived && !p.deceased)
-      .map((p) => [p.id, { personId: p.id, firstName: p.first_name, email: p.email, phone: p.phone } as Recipient]),
-  )
-  for (const [teamId, set] of byTeam) out.set(teamId, [...set].map((id) => person.get(id)).filter((r): r is Recipient => !!r))
-  return out
-}
 
 async function log(db: Db, kind: Kind, personId: string, taskIds: string[], channel: 'email' | 'text', status: DeliveryStatus) {
   const { error } = await db.from('notification_log').insert({ kind, person_id: personId, task_ids: taskIds, channel, status })
@@ -199,7 +160,7 @@ export async function resendSafetyAlerts(db: Db) {
   const { data, error } = await db
     .from('tasks')
     .select('id, task_type, escalation_level, case:care_cases!tasks_case_id_fkey!inner(sensitive_reason, status)')
-    .is('notified_at', null).eq('status', 'due').eq('task_type', 'call').eq('escalation_level', 4)
+    .is('notified_at', null).eq('status', 'due').eq('task_type', 'call').eq('escalation_level', SAFETY_CALL_LEVEL)
     .eq('case.sensitive_reason', SAFETY_REASON).eq('case.status', 'open')
     .order('created_at').limit(50)
   if (error) throw error
@@ -337,6 +298,71 @@ async function sendMorningEmails(db: Db, now: Date) {
   return { emails, loginReminders, overdueReminded: overdueReminded.size, unreachable, needsRole }
 }
 
+// ─── Level 2: membership pastors ────────────────────────────────────────────
+
+/**
+ * One email per membership pastor listing their campus's level 2 tasks. Their own late tasks go to the
+ * rest of the pastoral office instead, and so does everything if they can no longer be emailed.
+ */
+export async function sendMembershipPastorEmails(db: Db) {
+  const tasks = await levelTwoTasks(db)
+  if (!tasks.length) return { emails: 0, tasks: 0 }
+  const { data: officeTeam, error } = await db.from('care_teams').select('id').eq('slug', 'pastoral-office').maybeSingle()
+  if (error) throw error
+  const pastors = await membershipPastors(db)
+  const [people, officeMap] = await Promise.all([
+    personRecipients(db, [...pastors.values()].flatMap((p) => p.personId ?? [])),
+    teamRecipients(db, officeTeam ? [officeTeam.id] : []),
+  ])
+  const office = (officeTeam ? officeMap.get(officeTeam.id) ?? [] : []).filter((r) => r.email)
+
+  const lists = new Map<string, { r: Recipient; tasks: typeof tasks }>()
+  for (const t of tasks) {
+    const personId = pastors.get(t.campusId)?.personId
+    const pastor = personId ? people.get(personId) : undefined
+    const others = office.filter((r) => r.personId !== personId)
+    const to = pastor?.email && !(t.own && others.length) ? [pastor] : others
+    for (const r of to) {
+      if (!lists.has(r.personId)) lists.set(r.personId, { r, tasks: [] })
+      lists.get(r.personId)!.tasks.push(t)
+    }
+  }
+
+  let emails = 0
+  for (const { r, tasks: list } of lists.values()) {
+    const lines = list.map((t) => `${taskLine(t)} · ${!t.teamName ? 'nobody assigned' : t.nobody ? `${t.teamName} has nobody to remind` : `with ${t.teamName}`}`)
+    const subject = `${list.some((t) => t.urgent) ? 'URGENT · ' : ''}KAM Care: ${list.length === 1 ? '1 task needs' : `${list.length} tasks need`} a membership pastor`
+    const text =
+      `${hello(r)}\n\nThese care tasks are late, or have nobody to do them. Each stays where it is until you reassign it.` +
+      `\n\n${lines.join('\n')}\n\nCall, or give one to someone else: ${env.siteUrl}/admin/teams/late` +
+      '\n\nYou’re getting this because you’re a membership pastor or serve in the pastoral office.'
+    if (await deliver(db, 'membership_pastor', r, list.map((t) => t.id), subject, text)) emails++
+  }
+  return { emails, tasks: tasks.length }
+}
+
+/** Gives a late task to someone else with a new due date, so it starts again at level 1, and alerts them. */
+export async function reassignLateTask(sb: Db, taskId: string, teamId: string, dueOn: string, alerts: Db = sb): Promise<{ ok?: true; error?: string }> {
+  const today = todayISO()
+  if (dueOn < today) return { error: 'Pick a due date of today or later.' }
+  const { data: team, error: teamError } = await sb.from('care_teams').select('id').eq('id', teamId).eq('active', true).maybeSingle()
+  if (teamError) throw teamError
+  if (!team) return { error: 'That leader is no longer on Care teams.' }
+  // It would come straight back to level 2.
+  if (!(await teamRecipients(alerts, [teamId])).get(teamId)?.some((r) => r.email)) return { error: 'That team has nobody to remind. Pick someone else, or add a member under Care teams.' }
+  const { data: t, error: readError } = await sb.from('tasks').select('escalation_level').eq('id', taskId).maybeSingle()
+  if (readError) throw readError
+  const { data: moved, error } = await sb.from('tasks').update({
+    assignee_team_id: teamId, due_on: dueOn, status: dueOn <= today ? 'due' : 'scheduled', notified_at: null, escalated_at: null,
+    // The call for a safety concern stays urgent, whoever makes it.
+    escalation_level: t?.escalation_level === SAFETY_CALL_LEVEL ? SAFETY_CALL_LEVEL : 1,
+  }).eq('id', taskId).in('status', ['scheduled', 'due']).select('id')
+  if (error) throw error
+  if (!moved.length) return { error: 'This task was already finished, or you can’t change it.' }
+  await notifyTaskAssigned(alerts, taskId)
+  return { ok: true }
+}
+
 // ─── Daily send ─────────────────────────────────────────────────────────────
 
 /**
@@ -351,6 +377,11 @@ export async function sendDailyNotifications(db: Db, now = new Date()) {
   if (lastSentOn === today) return { skipped: 'already_sent_today' }
   if (churchHour(now) < sendHour) return { skipped: `waiting_for_${sendHour}h` }
   const morning = await sendMorningEmails(db, now)
+  // A problem here mustn't undo the morning emails, or they'd all go out again next hour.
+  const membershipPastorEmails = await sendMembershipPastorEmails(db).catch((e) => {
+    console.error('[notify] membership pastor emails failed', e)
+    return { error: String(e?.message ?? e) }
+  })
   await db.from('app_settings').upsert({ key: DAILY_MARKER, value: today, updated_at: new Date().toISOString() })
-  return morning
+  return { ...morning, membershipPastorEmails }
 }

@@ -131,7 +131,7 @@ export default async function ThisWeekPage({ searchParams }: { searchParams: Pro
               </div>
               <ul className="divide-y divide-line text-sm">
                 {[
-                  [giving.firstTime, 'First-time givers this month', 'Thank-you text from the campus pastor within 48h'],
+                  [giving.firstTime, 'First-time givers this month', 'Thank-you text from the membership pastor within 48h'],
                   [giving.stopped, 'Recurring gifts stopped', 'Care call; listen for job loss or hardship'],
                   [giving.up, 'Giving up 25% or more', 'Personal thank-you; invite to serve or lead'],
                   [giving.newRecurring, 'New recurring givers', 'Welcome note and ministry update'],

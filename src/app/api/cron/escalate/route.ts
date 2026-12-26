@@ -6,12 +6,12 @@ export const maxDuration = 60
 
 /**
  * Hourly: scheduled tasks whose day has come become due; once a day at the chosen hour, the morning
- * email and sign-in reminders go out; tasks 48h overdue move up a level.
+ * email, membership pastor email and sign-in reminders go out; late tasks move to level 2.
  */
 export function GET(request: Request) {
   return runCron(request, 'escalate', async (db) => ({
     tasksDue: await promoteDueTasks(db),
-    daily: await sendDailyNotifications(db),
     escalated: await escalateOverdue(db),
+    daily: await sendDailyNotifications(db),
   }))
 }

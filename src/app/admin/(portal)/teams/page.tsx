@@ -15,6 +15,7 @@ import { AddMember, RemoveMember } from './members'
 import { membersLocked, teamLocked, teamRemovalLocked } from '@/lib/care/team-members'
 import { getAccess } from '@/lib/accounts'
 import { assignTask } from './actions'
+import { EscalationCard } from './escalation'
 
 export const metadata: Metadata = { title: 'Care teams' }
 
@@ -60,6 +61,17 @@ export default async function TeamsPage() {
     if (t.due_on < today) overdue.set(t.assignee_team_id!, (overdue.get(t.assignee_team_id!) ?? 0) + 1)
   }
   const teamName = new Map((teams ?? []).map((t) => [t.id, t]))
+
+  const [{ data: campuses, error: campusError }, { data: pastors, error: pastorError }] = await Promise.all([
+    admin.from('campuses').select('id, name').neq('id', 'all').order('sort'),
+    admin.from('membership_pastors').select('campus_id, active, person:people(id, display_name)'),
+  ])
+  if (campusError) throw campusError
+  if (pastorError) throw pastorError
+  const escalation = campuses.map((c) => {
+    const row = pastors.find((p) => p.campus_id === c.id)
+    return { id: c.id, name: c.name, pastor: row?.person?.display_name ?? null, active: row?.active ?? false }
+  })
 
   // Who is behind each entry, and whether they can actually see the tasks given to it.
   const members = await loadTeamMembers(admin, teams ?? [])
@@ -191,20 +203,7 @@ export default async function TeamsPage() {
             </ul>
           </Card>
 
-          <Card className="p-5">
-            <h2 className="text-lg font-semibold">Escalation path</h2>
-            <ol className="mt-4 space-y-3">
-              {['Care leader / deacon', 'Campus pastor', 'Associate pastor, Member Care', 'Senior pastor'].map((s, i) => (
-                <li key={s} className="flex items-center gap-3 text-sm">
-                  <span className={cx('flex size-7 items-center justify-center rounded-full text-xs font-semibold', i === 3 ? 'bg-navy-800 text-white' : 'bg-navy-100 text-navy-900')}>{i + 1}</span>
-                  {s}
-                </li>
-              ))}
-            </ol>
-            <p className="mt-4 rounded-lg bg-urgent-bg p-3 text-sm text-urgent">
-              <strong>Auto-escalate:</strong> a task 48h overdue moves up one level. A safety concern goes straight to step 4.
-            </p>
-          </Card>
+          <EscalationCard campuses={escalation} canEdit={viewer.role === 'pastor'} />
         </div>
       </div>
       </div>

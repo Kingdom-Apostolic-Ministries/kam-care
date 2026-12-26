@@ -65,7 +65,7 @@ function NotificationCard({ s, canEdit }: { s: NotifySettings; canEdit: boolean 
       </p>
       <form action={saveNotificationSettings} className="mt-4 space-y-3">
         <fieldset disabled={!canEdit} className="space-y-3">
-          <Field label="Morning email time (Eastern)" hint={`Overdue tasks move up a step after ${s.escalateAfterHours} hours.`}>
+          <Field label="Morning email time (Eastern)" hint="Membership pastors get their late tasks at this time too.">
             <select name="sendHour" defaultValue={s.sendHour} className={inputClass}>
               {hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
             </select>
