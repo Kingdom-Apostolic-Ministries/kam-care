@@ -11,6 +11,8 @@ import { ACCESS_LABEL, loadTeamMembers, type Member } from './access'
 import { AddLeader } from './add-leader'
 import { EditLeader } from './edit-leader'
 import { RemoveLeader } from './remove-leader'
+import { AddMember, RemoveMember } from './members'
+import { membersLocked } from '@/lib/care/team-members'
 import { getAccess } from '@/lib/accounts'
 import { assignTask } from './actions'
 
@@ -37,7 +39,7 @@ export default async function TeamsPage() {
   const today = todayISO()
 
   const [{ data: teams }, { data: workload }, { data: unassigned }] = await Promise.all([
-    supabase.from('care_teams').select('id, name, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for, serves_youth').eq('active', true).order('name'),
+    supabase.from('care_teams').select('id, slug, oc_group_id, name, subtitle, kind, person_id, campus_id, weekly_capacity, gifted_for, serves_youth').eq('active', true).order('name'),
     // Counts only, across every task (including pastors-only ones), so capacity is accurate.
     admin.from('tasks').select('assignee_team_id, due_on').in('status', ['scheduled', 'due']).not('assignee_team_id', 'is', null),
     supabase
@@ -122,7 +124,7 @@ export default async function TeamsPage() {
                       <th scope="row" className="py-3.5 pr-3 pl-5 text-left">
                         <Link href={`/admin/teams/${t.id}`} className="block py-1 font-semibold hover:underline">{t.name}</Link>
                         <span className="text-xs font-normal text-ink-muted">{t.subtitle ?? (t.kind === 'team' ? 'Team' : 'Leader')}</span>
-                        {t.kind === 'team' && <TeamMembers members={members.get(t.id) ?? []} />}
+                        {t.kind === 'team' && <TeamMembers team={t} members={members.get(t.id) ?? []} locked={membersLocked(viewer.role, t)} />}
                         <div className="mt-1 flex items-center gap-4">
                           <EditLeader
                             team={t}
@@ -132,7 +134,7 @@ export default async function TeamsPage() {
                             isSelf={!!t.person_id && t.person_id === viewer.personId}
                             viewerIsPastor={viewer.role === 'pastor'}
                           />
-                          <RemoveLeader teamId={t.id} name={t.name} openTasks={n} />
+                          <RemoveLeader teamId={t.id} name={t.name} openTasks={n} isTeam={t.kind === 'team'} />
                         </div>
                       </th>
                       <td className="px-3 py-3.5">
@@ -211,17 +213,23 @@ export default async function TeamsPage() {
 }
 
 /** A team's members, with anyone who can't see the team's tasks marked. */
-function TeamMembers({ members }: { members: Member[] }) {
-  if (members.length === 0) return <span className="mt-1.5 block text-xs font-normal text-urgent">No members yet</span>
+function TeamMembers({ team, members, locked }: { team: { id: string; name: string }; members: Member[]; locked: string | null }) {
   return (
+    <>
+    {members.length === 0 && <span className="mt-1.5 block text-xs font-normal text-urgent">No members yet</span>}
     <ul className="mt-1.5 space-y-0.5 text-xs font-normal">
       {members.map((m) => (
         <li key={m.personId}>
           {m.name}
           {m.access !== 'ready' && <span className="text-high"> · {ACCESS_LABEL[m.access].toLowerCase()}</span>}
+          {!locked && <> <RemoveMember teamId={team.id} teamName={team.name} personId={m.personId} name={m.name} /></>}
         </li>
       ))}
     </ul>
+    {locked
+      ? <span className="mt-1 block max-w-56 text-xs font-normal text-ink-muted">{locked}</span>
+      : <AddMember teamId={team.id} teamName={team.name} memberIds={members.map((m) => m.personId)} />}
+    </>
   )
 }
 

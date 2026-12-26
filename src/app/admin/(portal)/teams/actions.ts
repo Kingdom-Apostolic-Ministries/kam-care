@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifyTaskAssigned } from '@/lib/care/notify'
 import { getAccess, setAccess } from '@/lib/accounts'
+import { addTeamMember, removeTeamMember } from '@/lib/care/team-members'
 
 export type FormState = { ok?: boolean; error?: string; message?: string }
 
@@ -195,4 +196,25 @@ export async function removeTeam(_prev: FormState, formData: FormData): Promise<
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Something went wrong' }
   }
+}
+
+async function changeMember(change: typeof addTeamMember, formData: FormData): Promise<FormState> {
+  try {
+    const viewer = await assertStaff()
+    // User-scoped client, so RLS applies as well.
+    const result = await change(await createClient(), viewer.role, uuid.parse(formData.get('teamId')), uuid.parse(formData.get('personId')))
+    if (result.ok) revalidatePath('/admin/teams')
+    return result
+  } catch (e) {
+    console.error('[care teams] member change failed', e)
+    return { error: 'That didn’t save. Refresh the page and try again.' }
+  }
+}
+
+export async function addMember(_prev: FormState, formData: FormData) {
+  return changeMember(addTeamMember, formData)
+}
+
+export async function removeMember(_prev: FormState, formData: FormData) {
+  return changeMember(removeTeamMember, formData)
 }
