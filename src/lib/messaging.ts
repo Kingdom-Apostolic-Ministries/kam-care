@@ -34,11 +34,18 @@ export async function sendEmail(to: string | null | undefined, subject: string, 
     console.info('[email:not_configured]', subject)
     return 'not_configured'
   }
-  const res = await fetch('https://api.resend.com/emails', {
+  const send = () => fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from, to, subject, text }),
   })
+  let res = await send()
+  // Resend allows only a few emails a second, so several leaders at once can hit the limit.
+  for (let attempt = 1; res.status === 429 && attempt <= 4; attempt++) {
+    const wait = Math.min(Number(res.headers.get('retry-after') ?? 1) || 0, 5)
+    await new Promise((r) => setTimeout(r, wait * 1000 + Math.random() * 500 * attempt))
+    res = await send()
+  }
   if (!res.ok) console.error('[email:failed]', res.status, await res.text().catch(() => ''))
   return res.ok ? 'sent' : 'failed'
 }

@@ -6,7 +6,7 @@ import { refresh } from 'next/cache'
 import { requireMember } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { hasSafetyConcern } from '@/lib/care/safety'
+import { memberNoteIsUnsafe } from '@/lib/care/safety-words'
 import { runIntake } from '@/lib/care/intake'
 import type { Channel, Insert, MomentType } from '@/lib/types'
 
@@ -16,7 +16,7 @@ const text = (fd: FormData, k: string, max = 2000) => {
 }
 
 /** Back to "My requests". Adds crisis numbers when the note suggests someone isn't safe. */
-const sentPath = (what: string, note: string | null) => `/requests?sent=${what}${hasSafetyConcern(note) ? '&support=1' : ''}`
+const sentPath = async (what: string, note: string | null) => `/requests?sent=${what}${(await memberNoteIsUnsafe(note)) ? '&support=1' : ''}`
 
 /** Runs after the response is sent, so members never wait on it. If the care engine fails, the retry job picks it up. */
 function runLater(fn: () => Promise<unknown>) {
@@ -74,7 +74,7 @@ export async function submitPrayer(formData: FormData) {
     visibility,
     wants_call: formData.get('wants_call') === 'on',
   })
-  redirect(sentPath(visibility === 'pastors' ? 'prayer_private' : 'prayer', body))
+  redirect(await sentPath(visibility === 'pastors' ? 'prayer_private' : 'prayer', body))
 }
 
 const ITEMS = ['groceries', 'holiday', 'bills', 'ride', 'counseling', 'other']
@@ -92,17 +92,17 @@ export async function submitPractical(formData: FormData) {
     visibility: 'pastors',
     contact_pref: allowed.includes(pref) ? pref : allowed[0],
   })
-  redirect(sentPath('help', text(formData, 'body')))
+  redirect(await sentPath('help', text(formData, 'body')))
 }
 
 export async function submitPastorCall(formData: FormData) {
   await createRequest({ kind: 'pastor_call', body: text(formData, 'body'), visibility: 'pastors', wants_call: true, contact_pref: 'call' })
-  redirect(sentPath('pastor', text(formData, 'body')))
+  redirect(await sentPath('pastor', text(formData, 'body')))
 }
 
 export async function submitCounseling(formData: FormData) {
   await createRequest({ kind: 'counseling', body: text(formData, 'body'), visibility: 'pastors', contact_pref: 'call' })
-  redirect(sentPath('counseling', text(formData, 'body')))
+  redirect(await sentPath('counseling', text(formData, 'body')))
 }
 
 const MOMENTS: MomentType[] = ['birth', 'wedding', 'promotion', 'award', 'anniversary', 'moved', 'sickness', 'bereavement', 'job_loss', 'other']
@@ -129,7 +129,7 @@ export async function submitMoment(formData: FormData) {
     .single()
   if (error) throw error
   runLater(() => runIntake(createAdminClient(), 'life_moments', data.id))
-  redirect(sentPath('moment', `${formData.get('who') ?? ''} ${formData.get('note') ?? ''}`))
+  redirect(await sentPath('moment', `${formData.get('who') ?? ''} ${formData.get('note') ?? ''}`))
 }
 
 const CONSENT_FIELDS = ['weekly_checkin', 'texts', 'emails', 'use_attendance', 'celebrate_milestones', 'use_giving'] as const

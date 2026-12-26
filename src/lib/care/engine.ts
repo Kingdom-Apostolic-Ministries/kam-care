@@ -6,7 +6,8 @@ import { addDays, daysBetween, nextAnniversary, todayISO } from '@/lib/dates'
 import { fillTemplate } from '@/lib/messaging'
 import { notifyTaskAssigned } from './notify'
 import { addGriefFollowUps, runProactive } from './proactive'
-import { hasSafetyConcern } from './safety'
+import { hasSafetyConcern, type SafetyChoices } from './safety'
+import { safetyWords } from './safety-words'
 
 /**
  * The care engine turns signals into care cases and follow-up tasks.
@@ -30,9 +31,9 @@ const SENSITIVE_RULES: { re: RegExp; reason: string; moment?: MomentType }[] = [
   { re: /\b(court|arrest\w*|jail|lawyer|legal)\b/i, reason: 'Legal' },
 ]
 
-export function classifyNote(note: string | null | undefined) {
+export function classifyNote(note: string | null | undefined, words: SafetyChoices) {
   if (!note) return { safety: false as const }
-  if (hasSafetyConcern(note)) return { safety: true as const, reason: 'Safety concern' }
+  if (hasSafetyConcern(note, words)) return { safety: true as const, reason: 'Safety concern' }
   const rule = SENSITIVE_RULES.find((r) => r.re.test(note))
   return { safety: false as const, reason: rule?.reason, moment: rule?.moment }
 }
@@ -345,7 +346,7 @@ export async function onCheckin(db: Db, checkinId: string) {
     .maybeSingle()
   const labels = ['', 'Very hard', 'Hard', 'Okay', 'Good', 'Great']
   const drop = prev ? prev.score - c.score : 0
-  const cls = classifyNote(c.note)
+  const cls = classifyNote(c.note, await safetyWords(db))
   const quoted = c.note ? ` "${c.note.slice(0, 120)}"` : ''
 
   await signalOnce(db, {
@@ -447,7 +448,7 @@ export async function onCareRequest(db: Db, requestId: string) {
   if (!r || r.case_id) return
   const today = todayISO()
   const { data: person } = await db.from('people').select('campus_id, first_name').eq('id', r.person_id).single()
-  const cls = classifyNote(r.body)
+  const cls = classifyNote(r.body, await safetyWords(db))
   let result: { id: string } | null = null
 
   // Whatever they came to ask for, a safety concern goes to a pastor today.
@@ -529,13 +530,14 @@ export async function onLifeMoment(db: Db, momentId: string) {
     anniversary: 'anniversary', moved: 'new home', sickness: 'illness or surgery', bereavement: 'loss of a loved one',
     job_loss: 'job loss', work_anniversary: 'work anniversary', shut_in: 'shut-in visit', other: 'life moment',
   }
+  const words = await safetyWords(db)
   const source = m.source === 'portal' ? 'Member portal' : m.source === 'leader' ? 'Noticed by a care leader' : 'OneChurch profile'
-  await signalOnce(db, { dedupe_key: `moment:${m.id}`, person_id: m.person_id, kind: 'life_moment', summary: `Life moment: ${labels[m.type] ?? m.type}${m.who && !hasSafetyConcern(m.who) ? ` (${m.who})` : ''}`, source, severity: 'normal' })
+  await signalOnce(db, { dedupe_key: `moment:${m.id}`, person_id: m.person_id, kind: 'life_moment', summary: `Life moment: ${labels[m.type] ?? m.type}${m.who && !hasSafetyConcern(m.who, words) ? ` (${m.who})` : ''}`, source, severity: 'normal' })
   // Recurring dates (anniversaries, birthdays) may be stored with their original year.
   const recurring = ['anniversary', 'work_anniversary', 'birthday'].includes(m.type)
   const momentDate = recurring && m.moment_date < addDays(todayISO(), -7) ? nextAnniversary(m.moment_date).date : m.moment_date
   // A safety concern goes to a pastor on its own case; the note stays off the ordinary one.
-  const safety = hasSafetyConcern(`${m.who ?? ''} ${m.note ?? ''}`)
+  const safety = hasSafetyConcern(`${m.who ?? ''} ${m.note ?? ''}`, words)
   if (safety) {
     await openSafetyCase(db, { personId: m.person_id, where: m.source === 'leader' ? 'noticed by a care leader' : 'in a life moment they shared', note: m.note ?? m.who, dedupeKey: `safety-moment:${m.id}` })
   }
