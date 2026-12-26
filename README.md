@@ -115,7 +115,7 @@ After changing a migration: `npm run db:reset && npm run db:types`.
 4. Deploy. The cron jobs in `vercel.json` register automatically:
    - `reconcile` at 2 AM Eastern: people, roles, giving patterns
    - `engine` at 6 AM Eastern: milestones, missed Sundays, shut-in visits, care scores
-   - `escalate` hourly: new-task alerts, 48-hour escalation, and once a day at the chosen time, the morning email and sign-in reminders
+   - `escalate` hourly: new-task alerts, late tasks moving to the membership pastor, and once a day at the chosen time, the morning email, membership pastor email and sign-in reminders
    - `attendance` every 30 minutes: attendance in slices of 250 people
    - `retry` every 10 minutes: member check-ins and requests the care engine didn't finish, urgent safety alerts that didn't send, and OneChurch deliveries that failed
 
@@ -197,7 +197,7 @@ Sent by email (Resend) and, once Twilio is configured, by text. Code: `src/lib/c
 - `tasks.notified_at` is stamped only when a message was delivered, so a task no longer looks notified when nobody heard.
 - Every message is written to `notification_log` (kind, person, tasks, channel, delivery status), readable by staff.
 - Team members without a role (they'd sign in as members and still see nothing) get no morning email or reminder; the hourly run counts them as `needsRole` in `sync_runs.stats`. Overdue tasks whose team has no one with an email are counted as `unreachable`.
-- Escalation still raises the step only; routing to campus, associate and senior pastors waits on leadership's answers to the escalation questionnaire.
+- **Escalation has two levels** (`src/lib/care/membership-pastor.ts`). Level 1 is the care team: whoever holds the task. Level 2 is the membership pastor of the member's campus, who gets one daily email of tasks 3 or more days late (`escalate_after_hours`) or with nobody to remind, and can reassign them on **Late tasks** (`/admin/teams/late`). The leader keeps the task until then. "Needs a pastor" goes to the membership pastor too. Their own late tasks go to the rest of the pastoral office. Pastors choose each campus's membership pastor and switch it on under **Care teams** (`membership_pastors`); where it's off, late tasks stay at level 1 and handoffs go to the pastoral office. Safety concerns always alert the pastoral office right away.
 
 ## Not built yet
 

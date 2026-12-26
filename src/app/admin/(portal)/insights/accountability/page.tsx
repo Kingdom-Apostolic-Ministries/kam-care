@@ -103,7 +103,7 @@ export default async function AccountabilityPage({ searchParams }: { searchParam
                   </span>
                   <span className="text-right whitespace-nowrap">
                     <span className="font-semibold text-urgent">{daysBetween(t.due_on, today)}d late</span>
-                    {t.escalation_level > 1 && <span className="block text-xs text-high">Step {t.escalation_level}</span>}
+                    {t.escalation_level > 1 && <span className="block text-xs text-high">Level 2</span>}
                   </span>
                   </Link>
                 </li>
